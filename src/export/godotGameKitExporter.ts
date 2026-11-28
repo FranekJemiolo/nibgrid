@@ -451,7 +451,7 @@ export function exportGameShellGd(
     '\tif saver == null or not saver.has_method("save_state"):',
     '\t\treturn',
     '\tvar world_mgr := get_node_or_null("/root/WorldTransitionManager")',
-    '\tvar flags := world_mgr.get("unlocked_flags") if world_mgr != null else {}',
+    '\tvar flags: Variant = world_mgr.get("unlocked_flags") if world_mgr != null else {}',
     '\tvar payload := { "active_level": _active_level_path, "hp": hp_bar.value if hp_bar != null else 100.0, "flags": flags }',
     '\tsaver.call("save_state", payload)',
     '',

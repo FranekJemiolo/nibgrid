@@ -84,7 +84,7 @@ describe('M47B: Godot 4 TranslationServer RFC 4180 CSV & DialogueRunner.gd Expor
     expect(parsed.nodes[0]?.choices[0]?.set_flags).toEqual(['gate_unlocked']);
 
     const gd = exportDialogueRunnerGd();
-    expect(gd).toContain('class_name DialogueRunner');
+    expect(gd).toContain('class_name NibgridDialogueRunner');
     expect(gd).toContain('tr(String(node.get("text_key", "")))');
     expect(gd).toContain('tr(String(raw_choice.get("label_key", "")))');
     expect(gd).toContain('has_required_flags');

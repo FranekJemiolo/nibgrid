@@ -181,7 +181,7 @@ describe('M45B: Pixel-Art Minimap Baker, Godot 4 Portal Exporter & M25 Sync', ()
       '[node name="Portal_hub_to_boss_Return" type="Area2D" parent="Portals"]',
     );
 
-    expect(gd).toContain('class_name WorldTransitionManager');
+    expect(gd).toContain('class_name NibgridWorldTransitionManager');
     expect(gd).toContain('"r2": "res://levels/boss_room.tscn"');
     expect(gd).toContain('func transition_to_room(');
     expect(imp).toContain('compress/mode=0');
