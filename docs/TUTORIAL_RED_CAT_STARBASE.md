@@ -29,6 +29,8 @@ Every screenshot below was captured directly from Nibgrid (`1440×900` `@2x`) us
 
 ## Before You Start (2 Minutes)
 
+> **Fast-Forward Shortcut:** Want to inspect the finished project immediately instead of building from scratch? Click **`Load Crimson Whisker Demo`** in **Project Hub** (`hub-load-demo-btn`) to seed the Red Cat Hero, robot enemies, 3-room Lunar Starbase map, `Plasma Lightsaber` stats, Comms Officer NPC dialogue, and multi-clip animations in 1 second.
+
 1. Open Nibgrid ([GitHub Pages PWA](https://franekjemiolo.github.io/nibgrid/) in Chromium for live `res://` folder sync, or any browser for ZIP downloads — or run **Nibgrid Studio** inside VS Code).
 2. Keep the header mode pill on **`Creator`** (default). Creator Mode surfaces high-level game creation presets and hides low-level shader/math panels until you explicitly want **`Pro`** overrides.
 3. Create an empty Git-tracked folder on your computer named `crimson-whisker-godot/`.
@@ -187,7 +189,7 @@ Finish by resolving every remaining project drift and compiling a verified `res:
      ```sh
      godot4 --headless --path . --quit --check-only
      ```
-3. **Final release polish inside Godot:** Add custom boss phases in `game/bosses/`, wire a Godot Options/Audio bus slider panel, configure `Project -> Export...` presets (macOS/Windows/Linux/Web), and build your final distributable!
+3. **Final release polish inside Godot:** Open **Pause -> Options** (`Master`/`SFX`/`Music` volume sliders + `Fullscreen` toggle, pre-wired in `GameShell.gd`), adjust the scaffolded `export_presets.cfg` (`Web`, `Windows Desktop`, `macOS`, `Linux/X11`) under `Project -> Export...`, add custom boss phases in `game/bosses/`, and build your distributable!
 
 ---
 

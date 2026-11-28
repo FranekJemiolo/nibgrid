@@ -604,7 +604,7 @@ export function createSliceNodeExecutor(params: {
           });
           throwIfAborted(signal);
 
-          // Optional M34 pose clip cycle + M27 hit_flash shader preset attachment
+          const baseIdleClipId = res.entity.clips[0]?.spriteNodeId ?? res.spriteNode.id;
           const updatedClips = [...res.entity.clips];
           if (member.posePreset) {
             const poseClipDef = createPoseClipFromPreset(member.posePreset, 64, 64);
@@ -646,6 +646,22 @@ export function createSliceNodeExecutor(params: {
                 spriteNodeId: poseSprite.id,
                 fps: poseClipDef.fps,
                 loop: poseClipDef.loop,
+              });
+            }
+          }
+
+          for (const requiredClip of [
+            { name: 'idle', fps: 6, loop: true },
+            { name: 'run', fps: 10, loop: true },
+            { name: 'attack', fps: 12, loop: false },
+            { name: 'hurt', fps: 10, loop: false },
+          ] as const) {
+            if (!updatedClips.some((c) => c.name === requiredClip.name)) {
+              updatedClips.push({
+                name: requiredClip.name,
+                spriteNodeId: baseIdleClipId,
+                fps: requiredClip.fps,
+                loop: requiredClip.loop,
               });
             }
           }

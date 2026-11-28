@@ -3,6 +3,7 @@ import {
   GAMEKIT_TEMPLATES,
   exportDefaultAudioBusLayoutTres,
   exportGameShellGd,
+  exportGodotExportPresetsCfg,
   exportPlayableMainTscn,
   exportProjectGodot,
   type GameKitTemplateId,
@@ -169,6 +170,11 @@ export function assembleGodotGameKitFiles(input: AssembleGameKitInput): VirtualS
   });
 
   files.push({
+    relativePath: 'export_presets.cfg',
+    content: exportGodotExportPresetsCfg({ projectName: input.projectName }),
+  });
+
+  files.push({
     relativePath: 'scripts/GameShell.gd',
     content: exportGameShellGd(input.templateId, input.projectName),
   });
@@ -238,6 +244,15 @@ export function assembleGodotGameKitFiles(input: AssembleGameKitInput): VirtualS
           ? 'res://scripts/runtime/NpcController.gd'
           : 'res://scripts/runtime/EnemyAiController.gd';
     const resolvedAssets = input.resolvedEntityAssets?.[slug];
+    const clips =
+      'clips' in ent && Array.isArray(ent.clips) && ent.clips.length > 0
+        ? ent.clips.map((c) => ({
+            name: String(c.name || 'idle'),
+            frameCount: 4,
+            fps: typeof c.fps === 'number' && Number.isFinite(c.fps) ? c.fps : 8,
+            loop: Boolean(c.loop),
+          }))
+        : undefined;
     const prefabInput: ComposableEntityInput = {
       slug,
       displayName: ent.displayName,
@@ -245,6 +260,7 @@ export function assembleGodotGameKitFiles(input: AssembleGameKitInput): VirtualS
       maxHp,
       controllerScriptResPath,
       topDownMovement: activeTemplate.topDownMovement,
+      ...(clips ? { animationClips: clips } : {}),
       ...(moveSpeedPx !== undefined ? { moveSpeedPx } : {}),
       ...(jumpVelocityPx !== undefined ? { jumpVelocityPx } : {}),
       ...(attackDamage !== undefined ? { attackDamage } : {}),

@@ -9,12 +9,22 @@ import {
   type RoomTileSetMode,
 } from '../processing/roomLayoutCore';
 
+export interface RoomDialogueNpcConfig {
+  readonly scriptResPath: string;
+  readonly entryNodeId: string;
+  readonly displayTitle?: string;
+  readonly cellX?: number;
+  readonly cellY?: number;
+}
+
 export interface ExportGodotRoomTscnParams {
   readonly blueprint: RoomLayoutBlueprint;
   readonly tileSetMode: RoomTileSetMode;
   readonly tileSetResPath?: string;
   readonly parallaxResPath?: string;
   readonly entityResPaths?: Readonly<Record<string, string>>;
+  readonly entityStatResPaths?: Readonly<Record<string, string>>;
+  readonly dialogueNpc?: RoomDialogueNpcConfig;
   readonly isPixelArt?: boolean;
   readonly portalNodesSnippet?: string;
 }
@@ -71,19 +81,43 @@ export function exportGodotRoomTscn(params: ExportGodotRoomTscnParams): string {
   }
 
   const entityExtIdBySlug = new Map<string, string>();
+  const entityStatExtIdBySlug = new Map<string, string>();
   for (const placement of blueprint.entities) {
     const entSlug = sanitizeRoomSlug(placement.entitySlug);
-    if (entityExtIdBySlug.has(entSlug)) continue;
-    const extId = `${nextExtCounter++}_entity_${entSlug}`;
-    const resolvedPath =
-      params.entityResPaths?.[entSlug]?.trim() || `res://entities/${entSlug}/${entSlug}.tscn`;
-    entityExtIdBySlug.set(entSlug, extId);
+    if (!entityExtIdBySlug.has(entSlug)) {
+      const extId = `${nextExtCounter++}_entity_${entSlug}`;
+      const resolvedPath =
+        params.entityResPaths?.[entSlug]?.trim() || `res://entities/${entSlug}/${entSlug}.tscn`;
+      entityExtIdBySlug.set(entSlug, extId);
+      extLines.push(
+        `[ext_resource type="PackedScene" path="${escapeGodotString(resolvedPath)}" id="${extId}"]`,
+      );
+    }
+    const statPath = params.entityStatResPaths?.[entSlug]?.trim();
+    if (statPath && !entityStatExtIdBySlug.has(entSlug)) {
+      const statExtId = `${nextExtCounter++}_stat_${entSlug}`;
+      entityStatExtIdBySlug.set(entSlug, statExtId);
+      extLines.push(
+        `[ext_resource type="Resource" path="${escapeGodotString(statPath)}" id="${statExtId}"]`,
+      );
+    }
+  }
+
+  let npcScriptExtId: string | null = null;
+  const subLines: string[] = [];
+  if (params.dialogueNpc?.scriptResPath.trim()) {
+    npcScriptExtId = `${nextExtCounter++}_npc_ctrl`;
     extLines.push(
-      `[ext_resource type="PackedScene" path="${escapeGodotString(resolvedPath)}" id="${extId}"]`,
+      `[ext_resource type="Script" path="${escapeGodotString(params.dialogueNpc.scriptResPath.trim())}" id="${npcScriptExtId}"]`,
+    );
+    subLines.push(
+      '[sub_resource type="RectangleShape2D" id="NpcBodyShape_1"]',
+      'size = Vector2(18.0, 24.0)',
     );
   }
 
-  const loadSteps = extLines.length + 1;
+  const subResourceCount = npcScriptExtId ? 1 : 0;
+  const loadSteps = extLines.length + subResourceCount + 1;
   const resolvedCells = resolveRoomAutoTileCells(blueprint, tileSetMode);
   const packedBytes = encodeGodotTileMapData(resolvedCells);
   const packedByteStr = Array.from(packedBytes).join(', ');
@@ -91,6 +125,9 @@ export function exportGodotRoomTscn(params: ExportGodotRoomTscnParams): string {
   const lines: string[] = [`[gd_scene load_steps=${loadSteps} format=3]`];
   if (extLines.length > 0) {
     lines.push('', ...extLines);
+  }
+  if (subLines.length > 0) {
+    lines.push('', ...subLines);
   }
 
   lines.push('', `[node name="${rootName}" type="Node2D"]`);
@@ -142,10 +179,36 @@ export function exportGodotRoomTscn(params: ExportGodotRoomTscnParams): string {
       `[node name="${nodeName}" parent="Entities" instance=ExtResource("${extId}")]`,
       `position = Vector2(${posX}, ${posY})`,
     );
+    const statExtId = entityStatExtIdBySlug.get(entSlug);
+    if (statExtId) {
+      lines.push(`stat_resource = ExtResource("${statExtId}")`);
+    }
     if (placement.facing === 'left') {
       lines.push('scale = Vector2(-1, 1)');
     }
   });
+
+  if (npcScriptExtId && params.dialogueNpc) {
+    const npcCellX =
+      params.dialogueNpc.cellX ??
+      Math.max(1, Math.min(blueprint.cols - 2, blueprint.playerSpawn.cellX + 2));
+    const npcCellY = params.dialogueNpc.cellY ?? blueprint.playerSpawn.cellY;
+    const npcX = roundTo((npcCellX + 0.5) * tileSize);
+    const npcY = roundTo((npcCellY + 0.5) * tileSize);
+    const safeTitle = escapeGodotString(params.dialogueNpc.displayTitle?.trim() || 'Comms Officer');
+    const safeEntry = escapeGodotString(params.dialogueNpc.entryNodeId.trim());
+    lines.push(
+      '',
+      '[node name="DialogueNpc" type="CharacterBody2D" parent="Entities"]',
+      `script = ExtResource("${npcScriptExtId}")`,
+      `position = Vector2(${npcX}, ${npcY})`,
+      `display_title = "${safeTitle}"`,
+      `dialogue_entry_id = "${safeEntry}"`,
+      '',
+      '[node name="NpcShape" type="CollisionShape2D" parent="Entities/DialogueNpc"]',
+      'shape = SubResource("NpcBodyShape_1")',
+    );
+  }
 
   if (params.portalNodesSnippet?.trim()) {
     lines.push('', params.portalNodesSnippet.trimEnd());

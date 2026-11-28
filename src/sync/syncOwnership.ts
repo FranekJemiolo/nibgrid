@@ -7,6 +7,7 @@ const SCAFFOLD_ONCE_EXACT_PATHS = new Set<string>([
   'project.godot',
   'default_bus_layout.tres',
   'main.tscn',
+  'export_presets.cfg',
   'scripts/GameShell.gd',
 ]);
 

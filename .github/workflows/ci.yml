@@ -35,6 +35,9 @@ jobs:
       - name: Format check
         run: npm run format:check
 
+      - name: Parity check
+        run: npm run verify:parity
+
       - name: Unit tests
         run: npm run test:unit
 
@@ -48,4 +51,43 @@ jobs:
         run: npm run build
         env:
           VITE_BASE_PATH: /nibgrid/
+
+  godot-headless-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Export Crimson Whisker Godot 4 demo
+        run: npm run export:demo-godot -- /tmp/crimson-whisker-godot
+
+      - name: Cache Godot 4.3-stable headless Linux binary
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: /tmp/godot-bin
+          key: godot-4.3-stable-linux-x86_64
+
+      - name: Download Godot 4.3-stable headless binary
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /tmp/godot-bin
+          curl -sSL -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot-bin
+          chmod +x /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64
+
+      - name: Run Godot 4 headless import & script/scene validation
+        run: |
+          /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64 --headless --path /tmp/crimson-whisker-godot --import --quit
+          /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64 --headless --path /tmp/crimson-whisker-godot --quit --check-only
 

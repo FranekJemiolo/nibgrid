@@ -649,3 +649,23 @@ All image-manipulation stages operate on raw `Uint8ClampedArray` buffers in `src
 ## 127. Director-First Workspace Routing & Guided Progress Ribbon (Milestone 59)
 
 - **Guided Path UI (`src/ui/layout/workspaceShell.ts`, `src/ui/layout/GamePipelineRibbon.tsx`, `src/ui/director/DirectorStudioView.tsx`, `src/ui/export/ShipToGodotPanel.tsx`):** Routes `style-vision` workspace (`1. Style & Vision`) directly into **Director Studio** (`director`) and mounts `<GamePipelineRibbon />` tracking live completion state across Vision → Cast & World → Balance & L10n → Pre-Flight QA → Ship & Play F5.
+
+## 128. DataFoundry `.tres` & `DialogueNpc` Binding Inside Exported Rooms (Milestone 60)
+
+- **Room Resource & NPC Injection (`src/export/godotRoomExporter.ts`, `src/export/godotRuntimeScripts.ts`, `src/sync/fsaaSyncEngine.ts`):** Extends `exportGodotRoomTscn()` with `entityStatResPaths` (`stat_resource = ExtResource(...)`) and `dialogueNpc` (`[node name="DialogueNpc" type="CharacterBody2D" parent="Entities"]` attached to `res://scripts/runtime/NpcController.gd`), teaches `PlayerController.gd` and `EnemyAiController.gd` to read DataFoundry `.tres` properties at `_ready()`, and hoists `GameDataRegistry` / `ProjectNarrativeBundle` assembly in `collectProjectGodotSyncFiles()` so the start room spawns interactive dialogue and balanced stats automatically.
+
+## 129. Real Godot 4 Headless CI Verification (Milestone 61)
+
+- **CLI Demo Export & Workflow Job (`scripts/export-demo-godot.ts`, `scripts/run-export-demo-godot.mjs`, `.github/workflows/ci.yml`, `package.json`):** Exposes `npm run export:demo-godot` compiling the full seeded sample project to disk with `validateGodotSceneGraph()` verification, and adds the `godot-headless-smoke` job downloading/caching Godot `4.3-stable` headless Linux binary to run `--import --quit` and `--quit --check-only` in CI.
+
+## 130. Pause `OptionsMenu` & `export_presets.cfg` Release Scaffold (Milestone 62)
+
+- **Audio/Display Options & Release Presets (`src/export/godotGameKitExporter.ts`, `src/export/godotPluginExporter.ts`, `src/sync/syncOwnership.ts`):** Adds `OptionsButton` + `OptionsMenu` (`MasterSlider`, `SfxSlider`, `MusicSlider` wired via `AudioServer.set_bus_volume_db`, plus `FullscreenCheck` wired via `DisplayServer.window_set_mode`) inside `main.tscn` & `GameShell.gd`, emits 4-platform `export_presets.cfg` (`Web`, `Windows Desktop`, `macOS`, `Linux/X11`), and classifies `export_presets.cfg` as `'scaffold-once'`.
+
+## 131. One-Click *Crimson Whisker* Demo Project Seeder (Milestone 63)
+
+- **Interactive Demo Loader (`src/sync/demoProjectSeeder.ts`, `src/ui/hub/ProjectHub.tsx`, `public/demo/red-cat-warrior-final-64x64.png`):** Adds `seedCrimsonWhiskerDemoProject()` and Project Hub's **Load Crimson Whisker Demo** button (`hub-load-demo-btn`) seeding the complete 3-room Lunar Starbase platformer with Red Cat hero artwork, enemies, `plasma_lightsaber`, localized briefings, healed M24 glyphs, and zero orphan blobs.
+
+## 132. Multi-Clip `AnimationLibrary` Prefab Binding (Milestone 64)
+
+- **4-Clip Runtime Animations (`src/providers/verticalSliceDirector.ts`, `src/export/godotPrefabBuilder.ts`, `src/export/godotPluginExporter.ts`, `src/export/godotRuntimeScripts.ts`):** Populates `idle`, `run`, `attack`, and `hurt` clips across Director cast entities, synthesizes per-clip `Animation` sub-resources in `exportComposableEntityTscn()` when `animationClips` are provided (preserving legacy `load_steps=11` when omitted), and selects `"run"` vs `"idle"` dynamically inside `PlayerController.gd` and `EnemyAiController.gd`.

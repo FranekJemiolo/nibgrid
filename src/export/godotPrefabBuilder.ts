@@ -1,3 +1,10 @@
+export interface EntityAnimationClipSpec {
+  readonly name: string;
+  readonly frameCount: number;
+  readonly fps: number;
+  readonly loop: boolean;
+}
+
 export interface ComposableEntityInput {
   readonly slug: string;
   readonly displayName: string;
@@ -15,6 +22,7 @@ export interface ComposableEntityInput {
   readonly topDownMovement?: boolean;
   readonly jumpVelocityPx?: number;
   readonly attackDamage?: number;
+  readonly animationClips?: readonly EntityAnimationClipSpec[];
 }
 
 function escapeGodotString(value: string): string {
@@ -156,6 +164,115 @@ export function exportComposableEntityTscn(input: ComposableEntityInput): string
     );
   }
 
+  const buildAttackTracks = (durationSec: number): readonly string[] => [
+    'tracks/1/type = "value"',
+    'tracks/1/imported = false',
+    'tracks/1/enabled = true',
+    'tracks/1/path = NodePath("HitboxComponent/HitShape:disabled")',
+    'tracks/1/interp = 1',
+    `tracks/1/keys = {\n"times": PackedFloat32Array(0, ${firstActiveSec}, ${Math.min(durationSec, Number(endActiveSec)).toFixed(2)}),\n"transitions": PackedFloat32Array(1, 1, 1),\n"update": 1,\n"values": [true, false, true]\n}`,
+    'tracks/2/type = "value"',
+    'tracks/2/imported = false',
+    'tracks/2/enabled = true',
+    'tracks/2/path = NodePath("Sprite2D:material:shader_parameter/hit_flash")',
+    'tracks/2/interp = 1',
+    'tracks/2/keys = {\n"times": PackedFloat32Array(0, 0.15),\n"transitions": PackedFloat32Array(1, 1),\n"update": 0,\n"values": [0.0, 0.0]\n}',
+    ...(audioExtId
+      ? [
+          'tracks/3/type = "method"',
+          'tracks/3/imported = false',
+          'tracks/3/enabled = true',
+          'tracks/3/path = NodePath("AudioStreamPlayer2D")',
+          'tracks/3/keys = {\n"times": PackedFloat32Array(0.05),\n"transitions": PackedFloat32Array(1),\n"values": [{"args": [0.0], "method": &"play"}]\n}',
+        ]
+      : []),
+  ];
+
+  const animationSubResources: string[] = [];
+  const libraryEntries: string[] = [];
+
+  if (input.animationClips && input.animationClips.length > 0) {
+    const seenClips = new Set<string>();
+    for (const clip of input.animationClips) {
+      const cleanClipName =
+        clip.name
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9_]+/g, '_') || 'idle';
+      if (seenClips.has(cleanClipName)) continue;
+      seenClips.add(cleanClipName);
+
+      const safeFps = Math.max(1, clip.fps);
+      const frames = Math.max(2, clip.frameCount);
+      const lengthSec = Number((frames / safeFps).toFixed(2));
+      const subId = `Anim_${cleanClipName}`;
+      const times = [0, Number((lengthSec * 0.5).toFixed(2))];
+      const values = cleanClipName === 'attack' ? [0, 1] : [0, 0];
+      const extraTracks: readonly string[] =
+        cleanClipName === 'attack'
+          ? buildAttackTracks(lengthSec)
+          : cleanClipName === 'hurt'
+            ? [
+                'tracks/1/type = "value"',
+                'tracks/1/imported = false',
+                'tracks/1/enabled = true',
+                'tracks/1/path = NodePath("Sprite2D:material:shader_parameter/hit_flash")',
+                'tracks/1/interp = 1',
+                `tracks/1/keys = {\n"times": PackedFloat32Array(0, ${Math.min(lengthSec, 0.14).toFixed(2)}),\n"transitions": PackedFloat32Array(1, 1),\n"update": 0,\n"values": [1.0, 0.0]\n}`,
+              ]
+            : [];
+
+      animationSubResources.push(
+        [
+          `[sub_resource type="Animation" id="${subId}"]`,
+          `resource_name = "${cleanClipName}"`,
+          `length = ${finiteFloat(lengthSec, 0.5)}`,
+          ...(clip.loop ? ['loop_mode = 1'] : []),
+          'tracks/0/type = "value"',
+          'tracks/0/imported = false',
+          'tracks/0/enabled = true',
+          'tracks/0/path = NodePath("Sprite2D:frame")',
+          'tracks/0/interp = 1',
+          `tracks/0/keys = {\n"times": PackedFloat32Array(${times.join(', ')}),\n"transitions": PackedFloat32Array(1, 1),\n"update": 1,\n"values": [${values.join(', ')}]\n}`,
+          ...extraTracks,
+        ].join('\n'),
+      );
+      libraryEntries.push(`&"${cleanClipName}": SubResource("${subId}")`);
+    }
+    libraryEntries.sort();
+  } else {
+    animationSubResources.push(
+      [
+        '[sub_resource type="Animation" id="Anim_idle"]',
+        'resource_name = "idle"',
+        'length = 0.6',
+        'loop_mode = 1',
+        'tracks/0/type = "value"',
+        'tracks/0/imported = false',
+        'tracks/0/enabled = true',
+        'tracks/0/path = NodePath("Sprite2D:frame")',
+        'tracks/0/interp = 1',
+        'tracks/0/keys = {\n"times": PackedFloat32Array(0, 0.3),\n"transitions": PackedFloat32Array(1, 1),\n"update": 1,\n"values": [0, 0]\n}',
+      ].join('\n'),
+      [
+        '[sub_resource type="Animation" id="Anim_attack"]',
+        'resource_name = "attack"',
+        'length = 0.45',
+        'tracks/0/type = "value"',
+        'tracks/0/imported = false',
+        'tracks/0/enabled = true',
+        'tracks/0/path = NodePath("Sprite2D:frame")',
+        'tracks/0/interp = 1',
+        'tracks/0/keys = {\n"times": PackedFloat32Array(0, 0.1, 0.25),\n"transitions": PackedFloat32Array(1, 1, 1),\n"update": 1,\n"values": [0, 1, 0]\n}',
+        ...buildAttackTracks(0.45),
+      ].join('\n'),
+    );
+    libraryEntries.push(
+      '&"attack": SubResource("Anim_attack")',
+      '&"idle": SubResource("Anim_idle")',
+    );
+  }
+
   const subResources: string[] = [
     [
       '[sub_resource type="RectangleShape2D" id="BodyShape_1"]',
@@ -165,53 +282,10 @@ export function exportComposableEntityTscn(input: ComposableEntityInput): string
       '[sub_resource type="OccluderPolygon2D" id="Occluder_1"]',
       `polygon = PackedVector2Array(${-halfX}, ${-halfY}, ${halfX}, ${-halfY}, ${halfX}, ${halfY}, ${-halfX}, ${halfY})`,
     ].join('\n'),
-    [
-      '[sub_resource type="Animation" id="Anim_idle"]',
-      'resource_name = "idle"',
-      'length = 0.6',
-      'loop_mode = 1',
-      'tracks/0/type = "value"',
-      'tracks/0/imported = false',
-      'tracks/0/enabled = true',
-      'tracks/0/path = NodePath("Sprite2D:frame")',
-      'tracks/0/interp = 1',
-      'tracks/0/keys = {\n"times": PackedFloat32Array(0, 0.3),\n"transitions": PackedFloat32Array(1, 1),\n"update": 1,\n"values": [0, 0]\n}',
-    ].join('\n'),
-    [
-      '[sub_resource type="Animation" id="Anim_attack"]',
-      'resource_name = "attack"',
-      'length = 0.45',
-      'tracks/0/type = "value"',
-      'tracks/0/imported = false',
-      'tracks/0/enabled = true',
-      'tracks/0/path = NodePath("Sprite2D:frame")',
-      'tracks/0/interp = 1',
-      'tracks/0/keys = {\n"times": PackedFloat32Array(0, 0.1, 0.25),\n"transitions": PackedFloat32Array(1, 1, 1),\n"update": 1,\n"values": [0, 1, 0]\n}',
-      'tracks/1/type = "value"',
-      'tracks/1/imported = false',
-      'tracks/1/enabled = true',
-      'tracks/1/path = NodePath("HitboxComponent/HitShape:disabled")',
-      'tracks/1/interp = 1',
-      `tracks/1/keys = {\n"times": PackedFloat32Array(0, ${firstActiveSec}, ${endActiveSec}),\n"transitions": PackedFloat32Array(1, 1, 1),\n"update": 1,\n"values": [true, false, true]\n}`,
-      'tracks/2/type = "value"',
-      'tracks/2/imported = false',
-      'tracks/2/enabled = true',
-      'tracks/2/path = NodePath("Sprite2D:material:shader_parameter/hit_flash")',
-      'tracks/2/interp = 1',
-      'tracks/2/keys = {\n"times": PackedFloat32Array(0, 0.15),\n"transitions": PackedFloat32Array(1, 1),\n"update": 0,\n"values": [0.0, 0.0]\n}',
-      ...(audioExtId
-        ? [
-            'tracks/3/type = "method"',
-            'tracks/3/imported = false',
-            'tracks/3/enabled = true',
-            'tracks/3/path = NodePath("AudioStreamPlayer2D")',
-            'tracks/3/keys = {\n"times": PackedFloat32Array(0.05),\n"transitions": PackedFloat32Array(1),\n"values": [{"args": [0.0], "method": &"play"}]\n}',
-          ]
-        : []),
-    ].join('\n'),
+    ...animationSubResources,
     [
       '[sub_resource type="AnimationLibrary" id="AnimLib_1"]',
-      '_data = {\n&"attack": SubResource("Anim_attack"),\n&"idle": SubResource("Anim_idle")\n}',
+      `_data = {\n${libraryEntries.join(',\n')}\n}`,
     ].join('\n'),
   ];
 

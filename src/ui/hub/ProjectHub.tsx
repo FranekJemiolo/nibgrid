@@ -6,6 +6,7 @@ import {
   Layers,
   Paintbrush,
   Radio,
+  Rocket,
   Sparkles,
   Trash2,
   Upload,
@@ -13,6 +14,7 @@ import {
 import { db } from '../../db/database';
 import { triggerBlobDownload } from '../../export/zipPackager';
 import { useAppStore } from '../../store/useAppStore';
+import { seedCrimsonWhiskerDemoProject } from '../../sync/demoProjectSeeder';
 import { exportProjectSnapshotFromDb, importProjectSnapshotToDb } from '../../sync/projectSnapshot';
 
 const PROJECTION_LABELS: Record<string, string> = {
@@ -102,6 +104,30 @@ export function ProjectHub() {
     }
   };
 
+  const handleLoadDemoProject = async () => {
+    setFormError(null);
+    setHubNotice(null);
+    setIsCreating(true);
+    try {
+      let redCatBytes: Uint8Array | undefined;
+      try {
+        const res = await fetch(`${import.meta.env.BASE_URL}demo/red-cat-warrior-final-64x64.png`);
+        if (res.ok) {
+          redCatBytes = new Uint8Array(await res.arrayBuffer());
+        }
+      } catch {
+        // Fallback to procedural Red Cat synthesis inside seedCrimsonWhiskerDemoProject
+      }
+      const seeded = await seedCrimsonWhiskerDemoProject(db, redCatBytes);
+      await refreshProjects();
+      await navigate({ screen: 'director', projectId: seeded.project.id });
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : 'Failed to seed demo project.');
+    } finally {
+      setIsCreating(false);
+    }
+  };
+
   return (
     <div data-testid="project-hub" className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-6">
       <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-6">
@@ -143,6 +169,17 @@ export function ProjectHub() {
             >
               <Sparkles className="h-4 w-4" />
               Director Studio (1-Prompt Game)
+            </button>
+            <button
+              type="button"
+              data-testid="hub-load-demo-btn"
+              disabled={isCreating}
+              onClick={() => void handleLoadDemoProject()}
+              className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/45 bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-50"
+              title="Seed the playable Crimson Whisker: Lunar Starbase sample game in 1 click"
+            >
+              <Rocket className="h-3.5 w-3.5" />
+              {isCreating ? 'Seeding...' : 'Load Crimson Whisker Demo'}
             </button>
             <input
               ref={importSnapshotRef}

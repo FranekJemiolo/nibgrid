@@ -330,9 +330,7 @@ export async function syncFilesToGodotDirectory(
   }
 
   const writtenCount =
-    filtered.toWrite.length > 0
-      ? await writeFilesToDirectoryHandle(rootHandle, filtered.toWrite)
-      : 0;
+    filtered.toWrite.length > 0 ? await writeFilesToDirectoryHandle(rootHandle, filtered.toWrite) : 0;
   const removedCount =
     filtered.toRemove.length > 0
       ? await removeFilesFromDirectoryHandle(rootHandle, filtered.toRemove)
@@ -344,7 +342,10 @@ export async function syncFilesToGodotDirectory(
     folderName: existing?.folderName || rootHandle.name || 'godot_res',
     lastSyncedHashes: nextHashes,
     lastSyncedAt:
-      filtered.toWrite.length > 0 || removedCount > 0 || !existing || existing.lastSyncedAt === null
+      filtered.toWrite.length > 0 ||
+        removedCount > 0 ||
+        !existing ||
+        existing.lastSyncedAt === null
         ? syncedAt
         : existing.lastSyncedAt,
     directoryHandle: rootHandle,
@@ -387,15 +388,11 @@ export async function pullGodotEditorDeltaFromDirectory(
     const existing = await repo.getSyncTarget(projectId);
     const rootHandle = existing?.directoryHandle ?? inMemoryHandles.get(projectId) ?? null;
     if (!rootHandle) {
-      throw new Error(
-        'No bound Godot res:// directory handle found. Bind a folder or upload .nibgrid_sync_delta.json.',
-      );
+      throw new Error('No bound Godot res:// directory handle found. Bind a folder or upload .nibgrid_sync_delta.json.');
     }
     rawJson = await readTextFileFromDirectoryHandle(rootHandle, '.nibgrid_sync_delta.json');
     if (!rawJson) {
-      throw new Error(
-        'No .nibgrid_sync_delta.json found in the bound Godot folder yet. Click "Push Tweaks to Nibgrid" in Godot Inspector first.',
-      );
+      throw new Error('No .nibgrid_sync_delta.json found in the bound Godot folder yet. Click "Push Tweaks to Nibgrid" in Godot Inspector first.');
     }
   }
 
@@ -668,42 +665,42 @@ export async function collectProjectGodotSyncFiles(
       ? bakeBitmapFontFromConfig(linkedFontNode.bitmapFont, project.artBible.palette)
       : node.uiKitConfig.linkedBmFontId === 'builtin-hud-font'
         ? bakeBitmapFontFromConfig(
-            {
-              fontName: 'hud_font',
-              sourceKind: 'builtin-5x7',
-              customFontFamily: 'monospace',
-              rasterSizePx: 16,
-              charsetPreset: 'hud-upper',
-              customCharset: '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ+-!%x.,:/ ',
-              scale: 2,
-              topHex: '#FFCD75',
-              bottomHex: '#EF7D57',
-              snapToPalette: true,
-              outlineMode: 1,
-              selOutDarken: 0.55,
-              useCustomOutline: false,
-              outlineHex: '#1A1C2C',
-              shadowOffsetX: 0,
-              shadowOffsetY: 1,
-              shadowHex: '#1A1C2C',
-              shadowAlpha: 180,
-              letterSpacingPx: 1,
-              paddingPx: 2,
-              previewText: 'HP 100/100',
-            },
-            project.artBible.palette,
-          )
+          {
+            fontName: 'hud_font',
+            sourceKind: 'builtin-5x7',
+            customFontFamily: 'monospace',
+            rasterSizePx: 16,
+            charsetPreset: 'hud-upper',
+            customCharset: '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ+-!%x.,:/ ',
+            scale: 2,
+            topHex: '#FFCD75',
+            bottomHex: '#EF7D57',
+            snapToPalette: true,
+            outlineMode: 1,
+            selOutDarken: 0.55,
+            useCustomOutline: false,
+            outlineHex: '#1A1C2C',
+            shadowOffsetX: 0,
+            shadowOffsetY: 1,
+            shadowHex: '#1A1C2C',
+            shadowAlpha: 180,
+            letterSpacingPx: 1,
+            paddingPx: 2,
+            previewText: 'HP 100/100',
+          },
+          project.artBible.palette,
+        )
         : undefined;
 
     const uiFiles = assembleGodotUiKitFiles(kit, {
       isPixelArt,
       ...(linkedBmFont
         ? {
-            linkedFont: {
-              filenameBase: linkedBmFont.fontName || 'hud_font',
-              font: linkedBmFont,
-            },
-          }
+          linkedFont: {
+            filenameBase: linkedBmFont.fontName || 'hud_font',
+            font: linkedBmFont,
+          },
+        }
         : {}),
     });
     for (const file of uiFiles) {
@@ -714,6 +711,47 @@ export async function collectProjectGodotSyncFiles(
   const repo = new NibgridRepository(database);
   const effectiveRooms = rooms ?? (await repo.listRooms(project.id));
   const worldGraph = await repo.getWorldGraph(project.id);
+  const gameData = await repo.getGameDataRegistry(project.id);
+  const narrativeBundle = await repo.getNarrativeBundle(project.id);
+
+  const entityStatResPaths: Record<string, string> = {};
+  if (gameData) {
+    const gameDataFiles = assembleGodotGameDataFiles(gameData);
+    for (const file of gameDataFiles) {
+      deduped.set(file.relativePath, file);
+    }
+    const weaponResPaths = gameDataFiles
+      .filter((f) => f.relativePath.startsWith('data/items/') && f.relativePath.endsWith('.tres'))
+      .map((f) => `res://${f.relativePath}`);
+    const enemyResPaths = gameDataFiles
+      .filter((f) => f.relativePath.startsWith('data/enemies/') && f.relativePath.endsWith('.tres'))
+      .map((f) => `res://${f.relativePath}`);
+
+    for (const ent of entities) {
+      const slug = sanitizeEntitySlug(ent.slug || ent.displayName);
+      if (slug.includes('hero') || slug.includes('player') || slug.includes('cat')) {
+        if (weaponResPaths[0]) {
+          entityStatResPaths[slug] = weaponResPaths[0];
+        }
+      } else {
+        const matchedEnemy =
+          enemyResPaths.find((p) => p.includes(`/${slug}.tres`)) ?? enemyResPaths[0];
+        if (matchedEnemy) {
+          entityStatResPaths[slug] = matchedEnemy;
+        }
+      }
+    }
+  }
+
+  if (narrativeBundle) {
+    for (const file of assembleGodotDialogueFiles(
+      narrativeBundle.graph,
+      narrativeBundle.localization,
+    )) {
+      deduped.set(file.relativePath, file);
+    }
+  }
+
   const roomSlugById = new Map<string, string>();
   for (const room of effectiveRooms) {
     roomSlugById.set(room.id, sanitizeRoomSlug(room.slug || room.blueprint.slug));
@@ -721,6 +759,7 @@ export async function collectProjectGodotSyncFiles(
 
   const emittedTileSetByNodeId = new Map<string, string>();
   const emittedParallaxByNodeId = new Map<string, string>();
+  const startRoomId = worldGraph?.rooms.find((r) => r.isStart)?.roomId ?? effectiveRooms[0]?.id;
 
   for (const room of effectiveRooms) {
     const tileNode = room.tileSetNodeId ? nodeById.get(room.tileSetNodeId) : undefined;
@@ -839,10 +878,10 @@ export async function collectProjectGodotSyncFiles(
 
     const portalNodesSnippet = worldGraph
       ? exportRoomPortalNodes(room.id, worldGraph.edges, roomSlugById, {
-          cols: room.blueprint.cols,
-          rows: room.blueprint.rows,
-          tileSizePx: room.blueprint.tileSizePx,
-        })
+        cols: room.blueprint.cols,
+        rows: room.blueprint.rows,
+        tileSizePx: room.blueprint.tileSizePx,
+      })
       : undefined;
 
     const roomFiles = assembleGodotRoomFiles({
@@ -852,6 +891,16 @@ export async function collectProjectGodotSyncFiles(
       ...(parallaxResPath ? { parallaxResPath } : {}),
       ...(portalNodesSnippet ? { portalNodesSnippet } : {}),
       entityResPaths,
+      ...(Object.keys(entityStatResPaths).length > 0 ? { entityStatResPaths } : {}),
+      ...(options?.gameKitTemplate && room.id === startRoomId && narrativeBundle
+        ? {
+            dialogueNpc: {
+              scriptResPath: 'res://scripts/runtime/NpcController.gd',
+              entryNodeId: narrativeBundle.graph.entryNodeId,
+              displayTitle: 'Comms Officer',
+            },
+          }
+        : {}),
       isPixelArt,
     });
     for (const file of roomFiles) {
@@ -898,26 +947,10 @@ export async function collectProjectGodotSyncFiles(
     }
   }
 
-  const gameData = await repo.getGameDataRegistry(project.id);
-  if (gameData) {
-    for (const file of assembleGodotGameDataFiles(gameData)) {
-      deduped.set(file.relativePath, file);
-    }
-  }
-
-  const narrativeBundle = await repo.getNarrativeBundle(project.id);
-  if (narrativeBundle) {
-    for (const file of assembleGodotDialogueFiles(
-      narrativeBundle.graph,
-      narrativeBundle.localization,
-    )) {
-      deduped.set(file.relativePath, file);
-    }
-  }
-
   if (options?.gameKitTemplate) {
-    const firstRoomSlug = effectiveRooms[0]
-      ? sanitizeRoomSlug(effectiveRooms[0].slug || effectiveRooms[0].blueprint.slug)
+    const startRoom = effectiveRooms.find((r) => r.id === startRoomId) ?? effectiveRooms[0];
+    const firstRoomSlug = startRoom
+      ? sanitizeRoomSlug(startRoom.slug || startRoom.blueprint.slug)
       : undefined;
     const firstRoomPath = firstRoomSlug ? `levels/${firstRoomSlug}.tscn` : undefined;
     const firstThemeFile = Array.from(deduped.keys()).find((p) => p.endsWith('_theme.tres'));
