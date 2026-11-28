@@ -1,32 +1,36 @@
 # Nibgrid
 
-Local-first, zero-server Bring-Your-Own-Key / Bring-Your-Own-Model (BYOK/BYOM) Progressive Web App for turning hand-drawn sketches and vocal hums into style-locked, engine-ready 2D game sprites, 4-view turnarounds, normal maps, animations, 2D stick-figure pose-to-sprite run/attack keyframing, auto-tiles, mesh-tracked sockets, VFX flipbooks, parallax backgrounds, bitmap fonts & damage numerals, colliders, UI panels, matched Godot 4 `Theme` `.tres` UI kits, Godot 4 `.gdshader` + `ShaderMaterial` `.tres` shaders, Godot 4 `.tscn` + typed `.gd` prefabs, Godot 4.3+ `TileMapLayer` `.tscn` rooms, single-prompt Vertical Slice Autopilot `main.tscn` generation, Cursor/Antigravity-style `@`-mention Agentic Asset Composer (`Cmd+L`), inline canvas editing (`Cmd+K`) with Visual Diff & instant Dexie checkpoints, a VS Code / Cursor / Antigravity Extension & standalone Nibgrid Studio desktop recipe with pluggable `ModelRouter` (`Antigravity`, `LiteRT`, `Ollama`, `ComfyUI`, `BYOK`), in-browser Entity Mini-Playtest Stage & live `res://` sync, surgical pixel micro-editing & region-masked AI inpainting, Vision-LLM Art Director QA reviews, reusable Global Asset Vault libraries, `.nibgrid.zip` snapshots, zero-server `#share=` URL/Pack Feeds, WebRTC P2P direct transfers, and audio.
+Local-first, zero-server Bring-Your-Own-Key / Bring-Your-Own-Model (BYOK/BYOM) **Closed-Loop Pluggable-GenAI Game Factory** & Progressive Web App for turning hand-drawn sketches, single-sentence pitches, and vocal hums into style-locked, engine-ready 2D games: **GDD-as-Code** specs (`GameDesignSpec`: modular abilities, multi-phase bosses, gates, cutscenes, and adaptive music stems), **10-task pluggable `ModelRouter`** routing (`Antigravity`, `LiteRT`, `Ollama`, `ComfyUI`, `BYOK`, `$0.00` Mock), decoupled Godot `4.3+` runtime systems (`EventBus.gd`, `AbilityModule.gd`, `BossController.gd`, `SceneMechanism.gd`, `InventoryQuestManager.gd`, `MusicManager.gd`, `CutsceneRunner.gd`, multi-slot `SaveManager.gd` v2, and pause-menu input remapping), `SceneBlueprintV2` multi-layer levels validated by a pure-TS **kinematic jump-arc reachability solver**, **headless Godot `4.3` automated bot CI verification** (`run_bot.gd` -> `playtest_report.json`), Steam/itch.io **Storefront Capsule Kit** exports, plus complete 2D asset foundries (sprites, 4-view turnarounds, normal maps, OpenPose animation strips, auto-tiles, sockets, VFX, parallax, bitmap fonts, colliders, shaders, audio, `@`-mention Agentic Composer `Cmd+L`, VS Code / Desktop extension with a 14-tool MCP server, `.nibgrid.zip` snapshots, `#share=` URL recipes, and WebRTC P2P).
 
 **Live App (GitHub Pages):** https://franekjemiolo.github.io/nibgrid/
 
-> **New Complete Game Tutorial:** Follow **[Zero-to-Godot Game Tutorial: *Crimson Whisker: Lunar Starbase* (`docs/TUTORIAL_RED_CAT_STARBASE.md`)](docs/TUTORIAL_RED_CAT_STARBASE.md)** — a 10-step visual walkthrough building a playable 2D platformer featuring the **Red Cat with glowing lightsaber defeating rogue robots in a lunar starbase**, with step-by-step screenshots through **F5 Godot 4** launch.
+> **New Complete Game Tutorial:** Follow **[Zero-to-Godot Game Tutorial: *Crimson Whisker: Lunar Starbase* (`docs/TUTORIAL_RED_CAT_STARBASE.md`)](docs/TUTORIAL_RED_CAT_STARBASE.md)** — a 10-step visual walkthrough building a playable 2D platformer featuring the **Red Cat with glowing lightsaber defeating rogue robots in a lunar starbase**, with step-by-step screenshots through **F5 Godot 4** launch (or launch it instantly from Project Hub via **Load Crimson Whisker Demo**).
 
 ## Screenshots
 
 ### GitHub Pages PWA (`https://franekjemiolo.github.io/nibgrid/`)
 
-Director Studio Full-Game Reactive Autopilot (M53) with 17-node DAG orchestration, Style Anchor Gate, and live `0 broken res:// refs` graph validation:
+Director Studio Full-Game Reactive Autopilot & **GDD-as-Code** (`M53/M65`) showing the 5-stage pipeline ribbon, toggleable ability modules (`Plasma Dash`, `Low-G Double Jump`, `Bulkhead Wall Jump`, `Lightsaber Deflect`), 3-phase `Overseer Mech-9` boss spec, 17-node reactive DAG, and live `0 broken res:// refs` validation:
 
-![Nibgrid PWA — Director Studio Full-Game Autopilot](docs/screenshots/pwa-director-studio.png)
+![Nibgrid PWA — Director Studio Full-Game Autopilot & GDD-as-Code](docs/screenshots/pwa-director-studio.png)
 
-Ship to Godot 4 Closed-Loop Compiler, Turnkey GameKit & Self-Healing Pre-Flight QA (M51/M52) with Creator/Pro Contextual Inspector:
+Ship to Godot 4 Closed-Loop Compiler, Turnkey `F5` GameKit, **Automated Playtest & Jump-Arc Reachability Triage**, Bidirectional `Pull Godot Tweaks`, Self-Healing Pre-Flight QA, and 1-click **Storefront Kit (`.zip`)** (`M51–M70`):
 
-![Nibgrid PWA — Ship to Godot & Self-Healing Pre-Flight](docs/screenshots/pwa-ship-godot-compiler.png)
+![Nibgrid PWA — Ship to Godot, Automated Playtest & Storefront Kit](docs/screenshots/pwa-ship-godot-compiler.png)
 
-Agentic Asset Composer (`Cmd+L`) executing M54 Director Verbs (`create_entity_from_prompt`, `run_preflight_autofix`) with staged Visual Diffs:
+Pluggable **10-Task `ModelRouter`** & Google Antigravity Auto-Linker (`M40/M65`) routing planning, sprite inpainting, vision QA, audio, GDD design, GDScript mechanics synthesis, level architecture, narrative writing, adaptive music composition, and playtest triage across Antigravity ACP/MCP, LiteRT, Ollama, ComfyUI, Cloud BYOK, and `$0.00` Offline Mock:
+
+![Nibgrid PWA — 10-Task Pluggable ModelRouter](docs/screenshots/pwa-model-router-10task.png)
+
+Agentic Asset Composer (`Cmd+L`) executing 13 Studio Tools / Director Verbs (`create_entity_from_prompt`, `run_preflight_autofix`) with staged Visual Diffs and Dexie rollback checkpoints:
 
 ![Nibgrid PWA — Director Composer Staged Visual Diffs](docs/screenshots/pwa-director-composer.png)
 
-Dialogue & Localization Studio with live M24 glyph-coverage and M33 text-overflow audits:
+Dialogue & Localization Studio with live M24 glyph-coverage, M33 text-overflow audits, and Lunar Starbase multilingual briefings:
 
 ![Nibgrid PWA — Dialogue & Localization Studio](docs/screenshots/pwa-dialogue-l10n.png)
 
-Project Hub:
+Project Hub featuring 1-click **Load Crimson Whisker Demo** alongside `.nibgrid.zip` snapshots and WebRTC P2P transfers:
 
 ![Nibgrid PWA — Project Hub](docs/screenshots/pwa-project-hub.png)
 
@@ -40,7 +44,7 @@ Nibgrid Studio Project Hub inside Visual Studio Code:
 
 ![Nibgrid VS Code Extension — Project Hub](docs/screenshots/vscode-project-hub.png)
 
-_Regenerate PWA screenshots against GitHub Pages (`SHOT_URL=https://franekjemiolo.github.io/nibgrid/ node scripts/capture-readme-screenshots.mjs`) or a local preview (`npm run build && npx vite preview --port 4173`), and regenerate VS Code screenshots against local Visual Studio Code (`npm run build:ext && node scripts/capture-vscode-screenshot.mjs`)._
+_Regenerate PWA screenshots against a local preview (`VITE_BASE_PATH=/nibgrid/ npm run build && npx vite preview --port 4173 --strictPort`, then `SHOT_URL=http://127.0.0.1:4173/nibgrid/ node scripts/capture-readme-screenshots.mjs`) or GitHub Pages (`SHOT_URL=https://franekjemiolo.github.io/nibgrid/ node scripts/capture-readme-screenshots.mjs`), and regenerate VS Code screenshots against local Visual Studio Code (`npm run build:ext && node scripts/capture-vscode-screenshot.mjs`)._
 
 ---
 
@@ -90,6 +94,8 @@ _Regenerate PWA screenshots against GitHub Pages (`SHOT_URL=https://franekjemiol
   - [2.32 Generate a Playable Godot 4 Vertical Slice from One Prompt (Autopilot)](#232-generate-a-playable-godot-4-vertical-slice-from-one-prompt-autopilot)
   - [2.33 Edit Multi-Asset Projects via Agentic Asset Composer (`Cmd+L`) & Inline `Cmd+K`](#233-edit-multi-asset-projects-via-agentic-asset-composer-cmdl--inline-cmdk)
   - [2.34 Run Standalone VS Code Desktop App & Link Google Antigravity / Local Models (`Models`)](#234-run-standalone-vs-code-desktop-app--link-google-antigravity--local-models-models)
+  - [2.35 Direct GDD-as-Code, Modular Abilities, Boss FSM & Jump-Arc Reachability (Director Studio)](#235-direct-gdd-as-code-modular-abilities-boss-fsm--jump-arc-reachability-director-studio)
+  - [2.36 Run Automated Headless Godot 4 Playtesting, Triage & Storefront Capsule Export (`Ship to Godot`)](#236-run-automated-headless-godot-4-playtesting-triage--storefront-capsule-export-ship-to-godot)
 - [Part 3 — Engine Drop-In Integration Examples](#part-3--engine-drop-in-integration-examples)
 - [Architecture Summary](#architecture-summary)
 - [Development & Verification](#development--verification)
@@ -135,13 +141,13 @@ _Regenerate PWA screenshots against GitHub Pages (`SHOT_URL=https://franekjemiol
 | In-Browser Entity Mini-Playtest Stage             | `Entities` → `▶ Playtest`                      | `$0.00 Local` (60 Hz Fixed-Timestep)         | Live WASD/Space combat feel, M16/M21 debug overlay, M27 hit-flash & synced `.gd` `@export` stats     |
 | Single-Prompt Vertical Slice Autopilot            | Header **`+ Vertical Slice`** / `Cmd/Ctrl+K`   | `$0.00` Draft or Hybrid/Full BYOK            | Complete Godot 4 slice: `main.tscn`, `levels/`, `entities/`, `tiles/`, `parallax/`, `ui/`, `#share=` |
 | Agentic Asset Composer & Inline Canvas Edits      | **`Composer`** (`Cmd/Ctrl+L`) / Canvas `Cmd+K` | `$0.00` Offline Mock or Gemini Function Call | Diff-staged M7/M14/M16/M21/M27/M31/M35 edits + instant Dexie rollback checkpoints                    |
-| Standalone Desktop IDE & Antigravity MCP Router   | **`Models`** Header / `packages/` + `desktop/` | `$0.00` Local (`LiteRT`/`Ollama`) or ACP/MCP | VSCodium-style desktop bundle, 14-tool MCP server & safe `~/.gemini/config/mcp_config.json` auto-link |
-| Closed-Loop Godot 4 Compiler & Bidirectional Sync | **`Ship to Godot`** + `addons/nibgrid_sync`   | `$0.00 Local` (Graph Validator + FSAA)       | `res://` integrity validation, pruning deleted files, GameKit entity wiring & `.godot_delta.json` sync |
+| Standalone Desktop IDE & 10-Task ModelRouter   | **`Models`** Header / `packages/` + `desktop/` | `$0.00` Local (`LiteRT`/`Ollama`) or ACP/MCP | VSCodium-style desktop bundle, 14-tool MCP server & safe `~/.gemini/config/mcp_config.json` auto-link |
+| Closed-Loop Godot 4 Compiler & Bidirectional Sync | **`Ship to Godot`** + `addons/nibgrid_sync`   | `$0.00 Local` (Graph Validator + FSAA)       | `res://` integrity validation, pruning deleted files, GameKit entity wiring & `.nibgrid_sync_delta.json` |
 | Zero-Touch Entity Assembly & Self-Healing QA      | **`Sprite Studio`**, **`Entities`**, **`Ship`**| `$0.00 Local` (Pure-TS Pipeline)             | 1-click Cutout, Palette, Normal, Hull, Sockets, Shader, SFX, `.tscn` + auto-healed glyphs/traps/palette |
-| Full-Game Director Studio Autopilot               | **`Director`** Header / `#/project/:id/director`| `$0.00` Instant Draft or Hybrid/Full BYOK    | 17-node reactive DAG, multi-room `WorldGraph`, `GameDataRegistry`, `NarrativeBundle` & F5 GameKit ZIP  |
+| Full-Game Director Studio & GDD-as-Code           | **`1. Director`** / **`Load Demo`**            | `$0.00` Instant Draft or Hybrid/Full BYOK    | `GameDesignSpec` (abilities, 3-phase boss, gates, stems, cutscenes), 17-node DAG, `WorldGraph` & GameData |
 | Director Verbs in Composer (`Cmd+L`) & MCP        | **`Composer`** / VS Code `lm` & MCP Server     | `$0.00` Mock / BYOK / Antigravity MCP        | 13 Studio Tools (`create_entity_from_prompt`, `create_or_connect_room`, `tune_game_balance`, etc.)     |
-| Playable F5 Runtime, Scaffold Ownership & Delta   | **`1. Style & Vision`** → **`4. Ship to Godot`**| `$0.00 Local` (GDScript 4 + FSAA Ownership) | `PlayerController.gd`, `EnemyAiController.gd`, `NpcController.gd`, `SaveManager.gd`, scaffold-once lock & Pull Godot Tweaks |
-| Room NPC/Data Binding, OptionsMenu & Demo Seeder  | **`Project Hub`** (`Load Demo`) / **CI Headless**| `$0.00 Local` + GitHub Actions Godot 4.3     | `DialogueNpc`, `stat_resource` `.tres` wiring, Pause `OptionsMenu`, `export_presets.cfg`, 4-clip animations |
+| Modular Mechanics, Jump Solver & Systems Runtime  | **`Director`** / **`Ship to Godot`** GameKit   | `$0.00 Local` (GDScript 4 + Kinematic BFS)   | `EventBus.gd`, `AbilityModule.gd`, `BossController.gd`, `SceneBlueprintV2`, `MusicManager.gd`, `SaveManager` v2 |
+| Automated Headless Godot Bot & Storefront Kit     | **`Ship to Godot`** + GitHub Actions CI        | `$0.00 Local` + Godot `4.3` Headless         | `addons/nibgrid_autotest/run_bot.gd` (`playtest_report.json`), reachability auto-repair & capsule PNG `.zip` |
 
 ---
 
@@ -802,27 +808,57 @@ flowchart LR
 
 ### 2.34 Run Standalone VS Code Desktop App & Link Google Antigravity / Local Models (`Models`)
 
-**When to use it:** You want Nibgrid Studio installed locally as a VS Code / Cursor / Antigravity-compatible workbench (`packages/vscode-extension` + `desktop/`) where clicking `.nibgrid.json`, `.gdshader`, or `.room.json` opens Nibgrid's visual editors, Antigravity IDE can invoke Nibgrid's 9 MCP tools (`run_vertical_slice`, M38 tools), and tasks route across Antigravity ACP/MCP, on-device LiteRT (`.litertlm`), Ollama/LM Studio, ComfyUI, or Cloud Keychain with automatic `$0.00` fallback.
+**When to use it:** You want Nibgrid Studio installed locally as a VS Code / Cursor / Antigravity-compatible workbench (`packages/vscode-extension` + `desktop/`) where clicking `.nibgrid.json`, `.gdshader`, or `.room.json` opens Nibgrid's visual editors, Antigravity IDE can invoke Nibgrid's **14 MCP tools** (`13` Studio Tools + `run_vertical_slice`), and all **10 factory tasks** route across Antigravity ACP/MCP, on-device LiteRT (`.litertlm`), Ollama/LM Studio, ComfyUI, or Cloud Keychain with automatic `$0.00` fallback.
 
 **Click-by-Click:**
 
 1. Click **`Models`** in the top header (or invoke `Models & Google Antigravity Auto-Linker` via **`Cmd/Ctrl+Shift+P`**).
 2. Click **`Ping Providers`** to inspect live backend availability (`Google Antigravity ACP/MCP`, `On-Device LiteRT`, `Ollama / LM Studio`, `Local ComfyUI`, `Gemini Cloud BYOK`, and `Offline Procedural / Mock`).
-3. Assign per-task primary routes under **Per-Task Model Routing & Automatic Fallback** (`Planning & Asset Composer`, `Sprite & Masked Inpainting`, `Art Director Vision QA`, and `Game Audio`)—unreachable backends fall back cleanly to **`Offline Procedural / Mock ($0.00)`** with zero errors.
-4. Click **`Link Google Antigravity`** to safely back up (`mcp_config.json.bak.<timestamp>`) and merge Nibgrid Studio's secret-free 9-tool MCP entry into `~/.gemini/config/mcp_config.json`.
+3. Assign per-task primary routes across all **10 specialized tasks** (`planning-composer`, `sprite-inpaint`, `vision-qa`, `audio`, `game-design-architect`, `mechanics-coder`, `level-architect`, `narrative-writer`, `music-composer`, and `playtest-agent`)—unreachable backends fall back cleanly to **`Offline Procedural / Mock ($0.00)`** with zero errors.
+4. Click **`Link Google Antigravity`** to safely back up (`mcp_config.json.bak.<timestamp>`) and merge Nibgrid Studio's secret-free 14-tool MCP entry into `~/.gemini/config/mcp_config.json`.
 5. To stage and verify the standalone VSCodium-style desktop bundle locally:
    ```bash
    node --experimental-strip-types desktop/scripts/build-desktop.ts --stage-dir desktop/stage
    npm run smoke:desktop
    ```
 
-![Pluggable ModelRouter and 1-Click Google Antigravity MCP Auto-Linker](docs/demo/29-models-and-antigravity-linker.png)
+![Pluggable 10-Task ModelRouter and 1-Click Google Antigravity MCP Auto-Linker](docs/screenshots/pwa-model-router-10task.png)
+
+---
+
+### 2.35 Direct GDD-as-Code, Modular Abilities, Boss FSM & Jump-Arc Reachability (`Director Studio`)
+
+**When to use it:** Move beyond isolated sprites to direct complete game systems from a pitch—specifying unlocked player abilities, multi-phase boss encounters, progression gates, adaptive music stems, and multi-layer platforming geometry verified before a single frame runs in Godot.
+
+**Click-by-Click:**
+
+1. On **Project Hub**, click **`Load Crimson Whisker Demo`** for an instant end-to-end showcase, or open **`1. Director`** on any project.
+2. In the **Game Design Spec (GDD-as-Code)** panel, click **`Generate GDD Spec`** / **`Regenerate GDD`** to compile a Zod-validated `GameDesignSpec` (saved in Dexie `v12`): toggle modular abilities (`Plasma Dash`, `Low-G Double Jump`, `Bulkhead Wall Jump`, `Lightsaber Deflect`), inspect the 3-phase boss spec (`Overseer Mech-9`), progression gates, and adaptive stems (`explore` / `combat` / `boss`).
+3. During Turnkey GameKit assembly, Nibgrid generates typed Godot `4.3+` scripts wired to a decoupled `EventBus.gd` autoload (`AbilityModule.gd`, `BossController.gd`, `SceneMechanism.gd`, `InventoryQuestManager.gd`, `MusicManager.gd`, `CutsceneRunner.gd`, multi-slot `SaveManager.gd` v2, and pause-menu input remapping) while locking `scripts/runtime/`, `scripts/abilities/`, and `scripts/bosses/` as **`scaffold-once`** so custom gameplay code is preserved across asset re-syncs.
+4. Each `SceneBlueprintV2` room (`OneWayPlatforms`, `Hazards`, `MovingPlatforms`, `Mechanisms`, `LightingZones`) is checked by Nibgrid's kinematic jump-arc solver (`computePlayerJumpEnvelope` + `auditRoomReachability`), inserting bridging platforms automatically when any platform or pickup exceeds hero jump reach.
+
+---
+
+### 2.36 Run Automated Headless Godot 4 Playtesting, Triage & Storefront Capsule Export (`Ship to Godot`)
+
+**When to use it:** Verify that every scene, script, save slot, cutscene, and platforming jump actually works in real Godot `4.3+` headless before shipping—and export palette-locked Steam / itch.io storefront capsules alongside the release bundle.
+
+**Click-by-Click:**
+
+1. Open **`4. Ship to Godot`** and verify **`0 broken res:// refs`** on the scene-graph integrity badge.
+2. Under **Automated Playtest & Reachability Triage**, click **`Run Playtest Audit`** to run the in-browser Layer-1 kinematic reachability proof across all rooms, GDD coherence checks, and `res://` reference checks (clicking **`Auto-Repair Unreachable Gaps`** if any high ledge needs a stepping platform).
+3. Run the bundled headless bot inside your bound Godot project folder:
+   ```bash
+   godot4 --headless --path . --script res://addons/nibgrid_autotest/run_bot.gd
+   ```
+   The bot compiles and verifies all core scripts, boots `main.tscn`, exercises `GameShell`, `EventBus`, `SaveManager` v2, `InventoryQuestManager`, `MusicManager`, `CutsceneRunner`, and `DashAbility`, checks every `levels/*.tscn` scene, and writes **`playtest_report.json`**—which you can click **`Import playtest_report.json`** to triage inside Nibgrid.
+4. Click **`Storefront Kit (.zip)`** in the Ship header to download palette-locked PNG capsules (`steam_header_capsule_920x430.png`, `steam_small_capsule_462x174.png`, `itch_cover_630x500.png`) + `STOREFRONT_METADATA.json`, or trigger GitHub Actions `.github/workflows/export-game.yml` to package release artifacts + `playtest_report.json`.
 
 ---
 
 ## Part 3 — Engine Drop-In Integration Examples
 
-### Godot 4 (`4.2+`)
+### Godot 4 (`4.3+`)
 
 Nibgrid exports Godot-native `.tres` resources (`AtlasTexture` / `SpriteFrames`, `StyleBoxTexture`, `ConvexPolygonShape2D` / `CapsuleShape2D`) and `canvas_item` `.gdshader` files with nearest filtering baked in:
 
@@ -860,7 +896,9 @@ Nibgrid exports Godot-native `.tres` resources (`AtlasTexture` / `SpriteFrames`,
 10. **Playable `TileMapLayer` Levels (`levels/<slug>.tscn`):**
     - Open synced `levels/<slug>.tscn` in Godot `4.3+` to get an editable `TileMapLayer` populated via little-endian `tile_map_data` (mapped to your M20 `Blob-47`/`Wang-16` `TileSet`), an instanced M23 `Parallax2D` `Background`, `PlayerSpawn` `Marker2D`, pixel-bounded `Camera2D`, and instanced M25 Entity prefabs under `Entities`.
 11. **Complete Single-Prompt Vertical Slice (`main.tscn`):**
-    - After running **Vertical Slice Autopilot** and clicking **`Sync Full Slice to Godot (res://)`**, press **`F5`** in Godot `4.3+` to boot `res://main.tscn` directly—mounting your M35 `Level`, M33 `HudLayer`/`HudRoot` `Theme` (`HpBar`), instanced M25 entities with typed `.gd` controllers and M27 `hit_flash` shaders, M20 terrain, and M23 parallax.
+    - After running **Director Studio** or clicking **`Sync Turnkey GameKit + Plugin to res://`**, press **`F5`** in Godot `4.3+` to boot `res://main.tscn` directly—mounting `TitleScreen`, `HudRoot` (`HpBar`, `MinimapPanel`, `DialogueBox`, `ControlsPromptLabel`), `InventoryPanel`, `QuestLogPanel`, `PauseMenu` / `OptionsMenu` (with audio sliders, fullscreen toggle & input remapping), `EventBus` / `SaveManager` v2 / `MusicManager` / `CutsceneRunner` / `InventoryQuestManager` autoloads, multi-room `WorldTransitionManager`, `DialogueNpc`, `stat_resource` `.tres` stats, and 4-clip entity animations.
+12. **Autonomous Headless CI Verification & Release Export (`run_bot.gd` + `export_presets.cfg`):**
+    - Run `godot4 --headless --path . --script res://addons/nibgrid_autotest/run_bot.gd` locally (or inspect CI's `godot-headless-smoke` job) to compile-verify scripts, instantiate all rooms, run runtime smoke checks, and emit `playtest_report.json` alongside multi-platform `export_presets.cfg`.
 
 ### Phaser 3 (`3.60+`) + Matter.js
 
@@ -990,8 +1028,8 @@ const pop = new BitmapText({
 - **Godot 4 `TileMapLayer` Room & Encounter Prototyper (Screen 4P):** Validate room grids (`12–64 × 8–32`), relocate invalid solid-overlapping spawns/entities (`sanitizeRoomPlacements()`), map solid/platform cells onto M20 Blob-47 / Wang-16 atlas coords (`resolveRoomAutoTileCells()`), and encode/decode Godot `4.3+` little-endian `2 + 12×N` `tile_map_data` binary arrays (`roomLayoutCore.ts`) backed by Dexie v6 `rooms`; plan rooms via Gemini Flash JSON `responseSchema` or deterministic `$0.00` Offline Mock synthesis (`roomPrototyperAdapter.ts`); export complete `format=3` `.tscn` scenes (`godotRoomExporter.ts`) with M23 `Parallax2D`, `PlayerSpawn`, clamped `Camera2D`, and instanced M25 Entities; and paint, bundle (`levels/<slug>.tscn` + `recipe.json`), and live-sync directly to `res://` inside `RoomPrototyperWorkshop.tsx`.
 - **In-Browser Mini-Playtest Stage (Entity Hub):** Run a deterministic zero-DOM 60 Hz fixed-timestep simulation (`playtestEngineCore.ts`) supporting side-platformer gravity/jumping and normalized 8-way top-down movement, single-hit active-frame M16 Hitbox vs. Dummy Hurtbox overlap, hitstop freeze frames, knockback impulse, trauma shake, and M25 `frameAudioTriggers`; synchronize tuned stats directly into M26 `@export` GDScript declarations (`playtestStatSync.ts`) via a spiral-safe `100 ms`-capped accumulator; and audition live combat feel with toggleable `H` Debug Overlays, M27 hit-flash feedback, M24 `5×7` floating damage numerals, and M14/M15 `AudioPlaybackEngine` triggers inside `EntityPlaytestStage.tsx`.
 - **Single-Prompt Vertical Slice Autopilot & Resumable DAG (`+ Vertical Slice`):** Plan clamped hero/cast/world/HUD/room manifests (`verticalSliceSchema.ts`) via Gemini Flash JSON `responseSchema` or `$0.00` offline templates (`verticalSliceDirector.ts`); pause fan-out at an interactive `1×`/`2×` Golden Reference visual approval checkpoint and execute parallel stages up to concurrency `2` over Dexie v7 `sliceJobs` (`sliceDagRunner.ts`) with `AbortSignal` pause/resume and `findOrphanBlobIds(db) === []`; generate complete Godot 4 `main.tscn` + `res://` trees (`godotMainSceneExporter.ts`); and stream/share full slices via FSAA/ZIP or compressed `#share=v1.` URLs (`VerticalSliceWizard.tsx`, `recipeUrlCodec.ts`).
-- **Agentic Asset Composer (`Cmd+L`), Inline Canvas `Cmd+K` & Dexie Checkpoints:** Resolve deduplicated `@slug`/`@enemies`/`@all_sprites`/`@art_bible` mentions and inject `.nibgridrules` (`contextResolver.ts`); dispatch all 8 deterministic Studio tools into isolated staging buffers (`studioToolRegistry.ts`) via Gemini Flash Function Calling, M10 Antigravity Bridge, or `$0.00` Offline Mock (`assetAgentAdapter.ts`); inspect interactive `BeforeAfterWipe`, audio, and code diffs inside `AssetComposerRail.tsx` and focused `InlineCanvasCommand.tsx`; and commit/reject/rollback turns atomically in Dexie v8 `agentCheckpoints` (`stagingTransactions.ts`) with zero orphan blobs (`findOrphanBlobIds(db) === []`).
-- **VS Code Extension, MCP Server, Pluggable `ModelRouter` & Standalone Desktop Pipeline:** Abstract browser/IDE secrets & Antigravity bridging behind `HostAdapter` (`src/platform/hostAdapter.ts`); expose Custom Editors, Activity Bar views, Godot `F5` execution, and a 9-tool JSON-RPC 2.0 MCP server (`packages/vscode-extension/`); route **10 specialized tasks** deterministically across Google Antigravity ACP/MCP, on-device LiteRT, Ollama/LM Studio, ComfyUI, Cloud Keychain, and `$0.00` Offline Mock (`packages/model-router/src/routerCore.ts`); safely merge `~/.gemini/config/mcp_config.json` with timestamped `.bak` backups (`antigravityLinker.ts`, `ModelProvidersPanel.tsx`); enforce PWA-to-Desktop parity (`scripts/verify-parity.ts`); and ship multi-OS desktop installers + `.vsix` + GitHub Pages 1-line CLI installers (`desktop/`, `.github/workflows/release.yml`, `public/install.sh`, `InstallDesktopModal.tsx`).
+- **Agentic Asset Composer (`Cmd+L`), Inline Canvas `Cmd+K` & Dexie Checkpoints:** Resolve deduplicated `@slug`/`@enemies`/`@all_sprites`/`@art_bible` mentions and inject `.nibgridrules` (`contextResolver.ts`); dispatch all 13 deterministic Studio tools (8 asset tools + 5 Director verbs) into isolated staging buffers (`studioToolRegistry.ts`) via Gemini Flash Function Calling, M10 Antigravity Bridge, or `$0.00` Offline Mock (`assetAgentAdapter.ts`); inspect interactive `BeforeAfterWipe`, audio, and code diffs inside `AssetComposerRail.tsx` and focused `InlineCanvasCommand.tsx`; and commit/reject/rollback turns atomically in Dexie v8 `agentCheckpoints` (`stagingTransactions.ts`) with zero orphan blobs (`findOrphanBlobIds(db) === []`).
+- **VS Code Extension, MCP Server, Pluggable `ModelRouter` & Standalone Desktop Pipeline:** Abstract browser/IDE secrets & Antigravity bridging behind `HostAdapter` (`src/platform/hostAdapter.ts`); expose Custom Editors, Activity Bar views, Godot `F5` execution, and a 14-tool JSON-RPC 2.0 MCP server (`packages/vscode-extension/`); route **10 specialized tasks** deterministically across Google Antigravity ACP/MCP, on-device LiteRT, Ollama/LM Studio, ComfyUI, Cloud Keychain, and `$0.00` Offline Mock (`packages/model-router/src/routerCore.ts`); safely merge `~/.gemini/config/mcp_config.json` with timestamped `.bak` backups (`antigravityLinker.ts`, `ModelProvidersPanel.tsx`); enforce PWA-to-Desktop parity (`scripts/verify-parity.ts`); and ship multi-OS desktop installers + `.vsix` + GitHub Pages 1-line CLI installers (`desktop/`, `.github/workflows/release.yml`, `public/install.sh`, `InstallDesktopModal.tsx`).
 - **Closed-Loop GenAI Game Factory (Milestones 65–70):** Author structured **GDD-as-Code** specs (`GameDesignSpecSchema`: modular abilities, multi-phase bosses, progression gates, adaptive stems, cutscenes) persisted in Dexie `v12` and editable in Director Studio; emit decoupled `EventBus.gd`, `AbilityModule.gd` (`Dash`, `DoubleJump`, `WallJump`, `Deflect`), `BossController.gd`, `SceneMechanism.gd`, `InventoryQuestManager.gd`, `MusicManager.gd`, `CutsceneRunner.gd`, multi-slot `SaveManager.gd` v2, and pause-menu input remapping; validate every multi-layer room (`OneWayPlatforms`, `Hazards`, `MovingPlatforms`, `Mechanisms`, `LightingZones`) with a pure-TS kinematic jump-arc reachability solver + auto-repair; execute `addons/nibgrid_autotest/run_bot.gd` in real headless Godot `4.3` CI emitting `playtest_report.json`; and export palette-locked Steam/itch.io storefront capsule kits (`.zip`).
 
 ---
@@ -1004,10 +1042,11 @@ npm run dev
 ```
 
 ```bash
+npm run format:check
 npm run typecheck
 npm run lint
-npm run format:check
 npm run verify:parity
+npm run export:demo-godot -- /tmp/crimson-whisker-godot
 npm run build:ext
 npm run test:unit
 npm run smoke:desktop
@@ -1016,6 +1055,8 @@ python3 -m unittest tests/unit/test_nibgrid_bridge.py -v
 npm run build
 VITE_BASE_PATH=/nibgrid/ npm run build
 ```
+
+In GitHub Actions (`.github/workflows/ci.yml`), `godot-headless-smoke` exports the demo project with `npm run export:demo-godot`, imports & type-checks all scenes/scripts under real **Godot `4.3-stable`**, and runs `addons/nibgrid_autotest/run_bot.gd` to produce and assert a passing `playtest_report.json`.
 
 ## Browser Compatibility & Runtime Notes
 
