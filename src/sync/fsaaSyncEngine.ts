@@ -330,7 +330,9 @@ export async function syncFilesToGodotDirectory(
   }
 
   const writtenCount =
-    filtered.toWrite.length > 0 ? await writeFilesToDirectoryHandle(rootHandle, filtered.toWrite) : 0;
+    filtered.toWrite.length > 0
+      ? await writeFilesToDirectoryHandle(rootHandle, filtered.toWrite)
+      : 0;
   const removedCount =
     filtered.toRemove.length > 0
       ? await removeFilesFromDirectoryHandle(rootHandle, filtered.toRemove)
@@ -342,10 +344,7 @@ export async function syncFilesToGodotDirectory(
     folderName: existing?.folderName || rootHandle.name || 'godot_res',
     lastSyncedHashes: nextHashes,
     lastSyncedAt:
-      filtered.toWrite.length > 0 ||
-        removedCount > 0 ||
-        !existing ||
-        existing.lastSyncedAt === null
+      filtered.toWrite.length > 0 || removedCount > 0 || !existing || existing.lastSyncedAt === null
         ? syncedAt
         : existing.lastSyncedAt,
     directoryHandle: rootHandle,
@@ -388,11 +387,15 @@ export async function pullGodotEditorDeltaFromDirectory(
     const existing = await repo.getSyncTarget(projectId);
     const rootHandle = existing?.directoryHandle ?? inMemoryHandles.get(projectId) ?? null;
     if (!rootHandle) {
-      throw new Error('No bound Godot res:// directory handle found. Bind a folder or upload .nibgrid_sync_delta.json.');
+      throw new Error(
+        'No bound Godot res:// directory handle found. Bind a folder or upload .nibgrid_sync_delta.json.',
+      );
     }
     rawJson = await readTextFileFromDirectoryHandle(rootHandle, '.nibgrid_sync_delta.json');
     if (!rawJson) {
-      throw new Error('No .nibgrid_sync_delta.json found in the bound Godot folder yet. Click "Push Tweaks to Nibgrid" in Godot Inspector first.');
+      throw new Error(
+        'No .nibgrid_sync_delta.json found in the bound Godot folder yet. Click "Push Tweaks to Nibgrid" in Godot Inspector first.',
+      );
     }
   }
 
@@ -665,42 +668,42 @@ export async function collectProjectGodotSyncFiles(
       ? bakeBitmapFontFromConfig(linkedFontNode.bitmapFont, project.artBible.palette)
       : node.uiKitConfig.linkedBmFontId === 'builtin-hud-font'
         ? bakeBitmapFontFromConfig(
-          {
-            fontName: 'hud_font',
-            sourceKind: 'builtin-5x7',
-            customFontFamily: 'monospace',
-            rasterSizePx: 16,
-            charsetPreset: 'hud-upper',
-            customCharset: '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ+-!%x.,:/ ',
-            scale: 2,
-            topHex: '#FFCD75',
-            bottomHex: '#EF7D57',
-            snapToPalette: true,
-            outlineMode: 1,
-            selOutDarken: 0.55,
-            useCustomOutline: false,
-            outlineHex: '#1A1C2C',
-            shadowOffsetX: 0,
-            shadowOffsetY: 1,
-            shadowHex: '#1A1C2C',
-            shadowAlpha: 180,
-            letterSpacingPx: 1,
-            paddingPx: 2,
-            previewText: 'HP 100/100',
-          },
-          project.artBible.palette,
-        )
+            {
+              fontName: 'hud_font',
+              sourceKind: 'builtin-5x7',
+              customFontFamily: 'monospace',
+              rasterSizePx: 16,
+              charsetPreset: 'hud-upper',
+              customCharset: '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ+-!%x.,:/ ',
+              scale: 2,
+              topHex: '#FFCD75',
+              bottomHex: '#EF7D57',
+              snapToPalette: true,
+              outlineMode: 1,
+              selOutDarken: 0.55,
+              useCustomOutline: false,
+              outlineHex: '#1A1C2C',
+              shadowOffsetX: 0,
+              shadowOffsetY: 1,
+              shadowHex: '#1A1C2C',
+              shadowAlpha: 180,
+              letterSpacingPx: 1,
+              paddingPx: 2,
+              previewText: 'HP 100/100',
+            },
+            project.artBible.palette,
+          )
         : undefined;
 
     const uiFiles = assembleGodotUiKitFiles(kit, {
       isPixelArt,
       ...(linkedBmFont
         ? {
-          linkedFont: {
-            filenameBase: linkedBmFont.fontName || 'hud_font',
-            font: linkedBmFont,
-          },
-        }
+            linkedFont: {
+              filenameBase: linkedBmFont.fontName || 'hud_font',
+              font: linkedBmFont,
+            },
+          }
         : {}),
     });
     for (const file of uiFiles) {
@@ -713,6 +716,7 @@ export async function collectProjectGodotSyncFiles(
   const worldGraph = await repo.getWorldGraph(project.id);
   const gameData = await repo.getGameDataRegistry(project.id);
   const narrativeBundle = await repo.getNarrativeBundle(project.id);
+  const gameDesignSpec = await repo.getGameDesignSpec(project.id);
 
   const entityStatResPaths: Record<string, string> = {};
   if (gameData) {
@@ -878,10 +882,10 @@ export async function collectProjectGodotSyncFiles(
 
     const portalNodesSnippet = worldGraph
       ? exportRoomPortalNodes(room.id, worldGraph.edges, roomSlugById, {
-        cols: room.blueprint.cols,
-        rows: room.blueprint.rows,
-        tileSizePx: room.blueprint.tileSizePx,
-      })
+          cols: room.blueprint.cols,
+          rows: room.blueprint.rows,
+          tileSizePx: room.blueprint.tileSizePx,
+        })
       : undefined;
 
     const roomFiles = assembleGodotRoomFiles({
@@ -980,6 +984,7 @@ export async function collectProjectGodotSyncFiles(
         worldGraph && (worldGraph.rooms.length > 0 || worldGraph.edges.length > 0),
       ),
       hasDialogue: Boolean(narrativeBundle),
+      ...(gameDesignSpec ? { gameDesignSpec } : {}),
     });
     for (const file of gameKitFiles) {
       deduped.set(file.relativePath, file);

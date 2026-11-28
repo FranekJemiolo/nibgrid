@@ -9,6 +9,10 @@ import {
   type GameKitTemplateId,
 } from './godotGameKitExporter';
 import { exportGameKitRuntimeScripts } from './godotRuntimeScripts';
+import { assembleGodotMechanicsFiles } from './godotMechanicsExporter';
+import { assembleGodotSystemsFiles } from './godotSystemsExporter';
+import { exportGodotBotPlaytesterGd } from './godotBotPlaytesterExporter';
+import type { GameDesignSpec } from '../domain/gameDesignSpec';
 import {
   exportComposableEntityTscn,
   exportEntityComponentScripts,
@@ -138,6 +142,7 @@ export interface AssembleGameKitInput {
   readonly minimapResPath?: string;
   readonly hasWorldGraph?: boolean;
   readonly hasDialogue?: boolean;
+  readonly gameDesignSpec?: GameDesignSpec | null;
   readonly resolvedEntityAssets?: Readonly<Record<string, ResolvedEntityGameKitAssets>>;
   readonly managedFiles?: readonly string[];
 }
@@ -161,6 +166,10 @@ export function assembleGodotGameKitFiles(input: AssembleGameKitInput): VirtualS
       includeWorldAutoload: input.hasWorldGraph,
       includeDialogueAutoload: input.hasDialogue,
       includeSaveAutoload: true,
+      includeEventBusAutoload: true,
+      includeInventoryAutoload: true,
+      includeMusicAutoload: true,
+      includeCutsceneAutoload: true,
     }),
   });
 
@@ -182,6 +191,19 @@ export function assembleGodotGameKitFiles(input: AssembleGameKitInput): VirtualS
   for (const rtScript of exportGameKitRuntimeScripts(input.templateId)) {
     files.push(rtScript);
   }
+
+  for (const mechScript of assembleGodotMechanicsFiles(input.gameDesignSpec)) {
+    files.push(mechScript);
+  }
+
+  for (const sysScript of assembleGodotSystemsFiles(input.gameDesignSpec)) {
+    files.push(sysScript);
+  }
+
+  files.push({
+    relativePath: 'addons/nibgrid_autotest/run_bot.gd',
+    content: exportGodotBotPlaytesterGd(),
+  });
 
   files.push({
     relativePath: 'main.tscn',

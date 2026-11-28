@@ -105,6 +105,7 @@ export function exportGodotRoomTscn(params: ExportGodotRoomTscnParams): string {
 
   let npcScriptExtId: string | null = null;
   const subLines: string[] = [];
+  let subResourceCount = 0;
   if (params.dialogueNpc?.scriptResPath.trim()) {
     npcScriptExtId = `${nextExtCounter++}_npc_ctrl`;
     extLines.push(
@@ -114,9 +115,43 @@ export function exportGodotRoomTscn(params: ExportGodotRoomTscnParams): string {
       '[sub_resource type="RectangleShape2D" id="NpcBodyShape_1"]',
       'size = Vector2(18.0, 24.0)',
     );
+    subResourceCount += 1;
   }
 
-  const subResourceCount = npcScriptExtId ? 1 : 0;
+  const extras = blueprint.extras;
+  const hasOneWay = (extras?.oneWayPlatforms.length ?? 0) > 0;
+  const hasHazards = (extras?.hazards.length ?? 0) > 0;
+  const hasMoving = (extras?.movingPlatforms.length ?? 0) > 0;
+  const hasMechanisms = (extras?.mechanisms.length ?? 0) > 0;
+  const hasLighting = (extras?.lightingZones.length ?? 0) > 0;
+
+  let mechScriptExtId: string | null = null;
+  if (hasHazards || hasMechanisms) {
+    mechScriptExtId = `${nextExtCounter++}_mech_ctrl`;
+    extLines.push(
+      `[ext_resource type="Script" path="res://scripts/interactables/SceneMechanism.gd" id="${mechScriptExtId}"]`,
+    );
+    subLines.push(
+      '[sub_resource type="RectangleShape2D" id="MechShape_1"]',
+      `size = Vector2(${tileSize}.0, ${tileSize}.0)`,
+    );
+    subResourceCount += 1;
+  }
+  if (hasOneWay) {
+    subLines.push(
+      '[sub_resource type="RectangleShape2D" id="OneWayShape_1"]',
+      `size = Vector2(${tileSize * 2}.0, 6.0)`,
+    );
+    subResourceCount += 1;
+  }
+  if (hasMoving) {
+    subLines.push(
+      '[sub_resource type="RectangleShape2D" id="MovingPlatShape_1"]',
+      `size = Vector2(${tileSize * 3}.0, 8.0)`,
+    );
+    subResourceCount += 1;
+  }
+
   const loadSteps = extLines.length + subResourceCount + 1;
   const resolvedCells = resolveRoomAutoTileCells(blueprint, tileSetMode);
   const packedBytes = encodeGodotTileMapData(resolvedCells);
@@ -212,6 +247,102 @@ export function exportGodotRoomTscn(params: ExportGodotRoomTscnParams): string {
 
   if (params.portalNodesSnippet?.trim()) {
     lines.push('', params.portalNodesSnippet.trimEnd());
+  }
+
+  if (hasOneWay && extras) {
+    lines.push('', '[node name="OneWayPlatforms" type="Node2D" parent="."]');
+    extras.oneWayPlatforms.forEach((plat, idx) => {
+      const nodeName = toPascalCase(plat.id, `OneWayPlatform_${idx + 1}`);
+      const posX = roundTo((plat.cellX + plat.widthCells * 0.5) * tileSize);
+      const posY = roundTo(plat.cellY * tileSize + 3);
+      lines.push(
+        '',
+        `[node name="${nodeName}" type="StaticBody2D" parent="OneWayPlatforms"]`,
+        `position = Vector2(${posX}, ${posY})`,
+        '',
+        `[node name="${nodeName}Shape" type="CollisionShape2D" parent="OneWayPlatforms/${nodeName}"]`,
+        'shape = SubResource("OneWayShape_1")',
+        'one_way_collision = true',
+      );
+    });
+  }
+
+  if (hasMoving && extras) {
+    lines.push('', '[node name="MovingPlatforms" type="Node2D" parent="."]');
+    extras.movingPlatforms.forEach((mov, idx) => {
+      const nodeName = toPascalCase(mov.id, `MovingPlatform_${idx + 1}`);
+      const posX = roundTo((mov.startCellX + mov.widthCells * 0.5) * tileSize);
+      const posY = roundTo(mov.startCellY * tileSize + 4);
+      const endX = roundTo((mov.endCellX + mov.widthCells * 0.5) * tileSize);
+      const endY = roundTo(mov.endCellY * tileSize + 4);
+      lines.push(
+        '',
+        `[node name="${nodeName}" type="AnimatableBody2D" parent="MovingPlatforms"]`,
+        `position = Vector2(${posX}, ${posY})`,
+        `metadata/end_pos = Vector2(${endX}, ${endY})`,
+        `metadata/speed_px = ${roundTo(mov.speedPx, 1)}`,
+        '',
+        `[node name="${nodeName}Shape" type="CollisionShape2D" parent="MovingPlatforms/${nodeName}"]`,
+        'shape = SubResource("MovingPlatShape_1")',
+      );
+    });
+  }
+
+  if ((hasHazards || hasMechanisms) && mechScriptExtId && extras) {
+    lines.push('', '[node name="Mechanisms" type="Node2D" parent="."]');
+    extras.hazards.forEach((haz, idx) => {
+      const nodeName = toPascalCase(haz.id, `Hazard_${idx + 1}`);
+      const posX = roundTo((haz.cellX + haz.widthCells * 0.5) * tileSize);
+      const posY = roundTo((haz.cellY + 0.5) * tileSize);
+      lines.push(
+        '',
+        `[node name="${nodeName}" type="Area2D" parent="Mechanisms"]`,
+        `script = ExtResource("${mechScriptExtId}")`,
+        `position = Vector2(${posX}, ${posY})`,
+        'mechanism_kind = "hazard"',
+        `damage_amount = ${roundTo(haz.damage, 1)}`,
+        'one_shot = false',
+        '',
+        `[node name="${nodeName}Shape" type="CollisionShape2D" parent="Mechanisms/${nodeName}"]`,
+        'shape = SubResource("MechShape_1")',
+      );
+    });
+    extras.mechanisms.forEach((mech, idx) => {
+      const nodeName = toPascalCase(mech.id, `Mechanism_${idx + 1}`);
+      const posX = roundTo((mech.cellX + 0.5) * tileSize);
+      const posY = roundTo((mech.cellY + 0.5) * tileSize);
+      lines.push(
+        '',
+        `[node name="${nodeName}" type="Area2D" parent="Mechanisms"]`,
+        `script = ExtResource("${mechScriptExtId}")`,
+        `position = Vector2(${posX}, ${posY})`,
+        `mechanism_kind = "${escapeGodotString(mech.kind)}"`,
+        ...(mech.targetFlag ? [`target_flag = "${escapeGodotString(mech.targetFlag)}"`] : []),
+        ...(mech.itemId ? [`item_id = "${escapeGodotString(mech.itemId)}"`] : []),
+        ...(mech.questId ? [`quest_id = "${escapeGodotString(mech.questId)}"`] : []),
+        ...(mech.cutsceneId ? [`cutscene_id = "${escapeGodotString(mech.cutsceneId)}"`] : []),
+        '',
+        `[node name="${nodeName}Shape" type="CollisionShape2D" parent="Mechanisms/${nodeName}"]`,
+        'shape = SubResource("MechShape_1")',
+      );
+    });
+  }
+
+  if (hasLighting && extras) {
+    lines.push('', '[node name="LightingZones" type="Node2D" parent="."]');
+    extras.lightingZones.forEach((lz, idx) => {
+      const nodeName = toPascalCase(lz.id, `LightZone_${idx + 1}`);
+      const posX = roundTo((lz.cellX + 0.5) * tileSize);
+      const posY = roundTo((lz.cellY + 0.5) * tileSize);
+      lines.push(
+        '',
+        `[node name="${nodeName}" type="Node2D" parent="LightingZones"]`,
+        `position = Vector2(${posX}, ${posY})`,
+        `metadata/color_hex = "${escapeGodotString(lz.colorHex)}"`,
+        `metadata/radius_px = ${roundTo(lz.radiusPx, 1)}`,
+        `metadata/energy = ${roundTo(lz.energy, 2)}`,
+      );
+    });
   }
 
   lines.push('');

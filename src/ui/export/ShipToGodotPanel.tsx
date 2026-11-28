@@ -12,10 +12,19 @@ import {
   Sparkles,
   Terminal,
 } from 'lucide-react';
-import { db } from '../../db/database';
+import { db, repository } from '../../db/database';
 import { GAMEKIT_TEMPLATES, type GameKitTemplateId } from '../../export/godotGameKitExporter';
 import type { GodotGraphValidationReport } from '../../export/godotProjectCompiler';
+import { packageStorefrontKitZip } from '../../export/storefrontKitExporter';
 import { createDefaultProjectNarrative } from '../../narrative/dialogueSchemas';
+import {
+  PlaytestReportSchema,
+  repairUnreachableRooms,
+  runLocalPreFlightPlaytestAudit,
+  triagePlaytestReport,
+  type LocalPlaytestAuditSummary,
+  type PlaytestTriageDirective,
+} from '../../processing/playtestTriage';
 import type { SelfHealingReport } from '../../processing/selfHealingQa';
 import { useAppStore } from '../../store/useAppStore';
 import {
@@ -88,7 +97,11 @@ export function ShipToGodotPanel() {
     readStoredFlag(PRESERVE_SCAFFOLDS_STORAGE_KEY, true),
   );
   const [graphReport, setGraphReport] = useState<GodotGraphValidationReport | null>(null);
+  const [auditSummary, setAuditSummary] = useState<LocalPlaytestAuditSummary | null>(null);
+  const [triageDirectives, setTriageDirectives] = useState<readonly PlaytestTriageDirective[]>([]);
+  const [isAuditing, setIsAuditing] = useState(false);
   const deltaFileInputRef = useRef<HTMLInputElement | null>(null);
+  const playtestReportInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!activeProject) {
@@ -189,6 +202,93 @@ export function ShipToGodotPanel() {
     e.target.value = '';
     if (!file) return;
     void file.text().then((text) => handlePullDelta(text));
+  };
+
+  const handleRunAutotestAudit = async () => {
+    if (!activeProject) return;
+    setIsAuditing(true);
+    setErrorMsg(null);
+    try {
+      const [spec, validated] = await Promise.all([
+        repository.getGameDesignSpec(activeProject.id),
+        collectAndValidateProjectGodotSyncFiles(
+          db,
+          activeProject,
+          entities,
+          spriteNodes,
+          audioAssets,
+          rooms,
+          { gameKitTemplate: selectedTemplate },
+        ),
+      ]);
+      setGraphReport(validated.validation);
+      const summary = runLocalPreFlightPlaytestAudit({
+        rooms,
+        gameDesignSpec: spec ?? null,
+        graphValidation: validated.validation,
+      });
+      setAuditSummary(summary);
+      setTriageDirectives(summary.directives);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Automated playtest audit failed.');
+    } finally {
+      setIsAuditing(false);
+    }
+  };
+
+  const handleAutoRepairReachability = async () => {
+    if (!activeProject || !auditSummary) return;
+    setIsAuditing(true);
+    setErrorMsg(null);
+    try {
+      const repaired = repairUnreachableRooms(rooms, auditSummary.envelope);
+      for (const updatedRoom of repaired.updatedRooms) {
+        await repository.saveRoom(updatedRoom);
+      }
+      await refreshRooms(activeProject.id);
+      setStatusNotice(
+        `Auto-repaired ${repaired.updatedRooms.length} room(s) by inserting ${repaired.totalInsertedPlatforms} stepping platform(s).`,
+      );
+      await handleRunAutotestAudit();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Reachability auto-repair failed.');
+    } finally {
+      setIsAuditing(false);
+    }
+  };
+
+  const handleImportPlaytestReport = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    void file
+      .text()
+      .then((text) => {
+        const parsed = PlaytestReportSchema.parse(JSON.parse(text) as unknown);
+        const directives = triagePlaytestReport(parsed);
+        setTriageDirectives(directives);
+        setStatusNotice(
+          `Loaded Godot playtest_report.json (${parsed.scriptsVerified} scripts, ${parsed.roomsChecked} rooms, ok=${String(parsed.ok)}).`,
+        );
+      })
+      .catch((err) => {
+        setErrorMsg(err instanceof Error ? err.message : 'Invalid playtest_report.json file.');
+      });
+  };
+
+  const handleDownloadStorefrontKit = async () => {
+    if (!activeProject) return;
+    try {
+      const spec = await repository.getGameDesignSpec(activeProject.id);
+      packageStorefrontKitZip({
+        projectName: activeProject.name,
+        artBible: activeProject.artBible,
+        gameDesignSpec: spec ?? null,
+      });
+      setStatusNotice('Downloaded Steam & itch.io Storefront Capsule Kit (.zip).');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to package Storefront Kit.');
+    }
   };
 
   const handleCopyCli = () => {
@@ -338,6 +438,16 @@ export function ShipToGodotPanel() {
           </button>
           <button
             type="button"
+            data-testid="ship-storefront-kit-btn"
+            disabled={isSyncing}
+            onClick={() => void handleDownloadStorefrontKit()}
+            className="inline-flex items-center gap-1.5 rounded border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-xs font-medium text-sky-200 hover:bg-sky-500/20 disabled:opacity-50"
+          >
+            <FileArchive className="h-3.5 w-3.5" />
+            Storefront Kit (.zip)
+          </button>
+          <button
+            type="button"
             data-testid="ship-download-zip-btn"
             disabled={isSyncing}
             onClick={() => void handleSync(true, true)}
@@ -469,6 +579,82 @@ export function ShipToGodotPanel() {
               </div>
             )}
             <FixItCardList cards={fixItCards} />
+          </div>
+
+          {/* M69: Automated Playtest & Self-Healing Triage */}
+          <div
+            data-testid="ship-autotest-panel"
+            className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3"
+          >
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold tracking-wider text-slate-300 uppercase">
+                Automated Playtest &amp; Reachability Triage
+              </h3>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <input
+                  ref={playtestReportInputRef}
+                  type="file"
+                  accept=".json"
+                  data-testid="ship-import-playtest-input"
+                  onChange={handleImportPlaytestReport}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  data-testid="ship-import-playtest-btn"
+                  onClick={() => playtestReportInputRef.current?.click()}
+                  className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] font-medium text-slate-200 hover:border-slate-500"
+                >
+                  Import playtest_report.json
+                </button>
+                {auditSummary && auditSummary.unreachableTargetCount > 0 && (
+                  <button
+                    type="button"
+                    data-testid="ship-repair-reachability-btn"
+                    disabled={isAuditing}
+                    onClick={() => void handleAutoRepairReachability()}
+                    className="rounded border border-amber-500/45 bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/25 disabled:opacity-50"
+                  >
+                    Auto-Repair Unreachable Gaps ({auditSummary.unreachableTargetCount})
+                  </button>
+                )}
+                <button
+                  type="button"
+                  data-testid="ship-run-autotest-btn"
+                  disabled={isAuditing}
+                  onClick={() => void handleRunAutotestAudit()}
+                  className="rounded bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                >
+                  {isAuditing ? 'Auditing...' : 'Run Playtest Audit'}
+                </button>
+              </div>
+            </div>
+            <p className="mb-2 text-[11px] text-slate-400">
+              Proves Layer-1 jump-arc reachability in-browser and pairs with headless{' '}
+              <code>
+                godot4 --headless --path . --script res://addons/nibgrid_autotest/run_bot.gd
+              </code>
+              .
+            </p>
+            {triageDirectives.length > 0 && (
+              <div data-testid="ship-triage-results" className="space-y-1.5">
+                {triageDirectives.map((dir) => (
+                  <div
+                    key={dir.id}
+                    className={`rounded border px-2.5 py-1.5 text-[11px] ${
+                      dir.severity === 'error'
+                        ? 'border-rose-500/40 bg-rose-500/10 text-rose-200'
+                        : dir.severity === 'warn'
+                          ? 'border-amber-500/40 bg-amber-500/10 text-amber-200'
+                          : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
+                    }`}
+                  >
+                    <div className="font-semibold">{dir.title}</div>
+                    <div className="text-[10px] opacity-90">{dir.details}</div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 

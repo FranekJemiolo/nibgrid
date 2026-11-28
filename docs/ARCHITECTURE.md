@@ -669,3 +669,28 @@ All image-manipulation stages operate on raw `Uint8ClampedArray` buffers in `src
 ## 132. Multi-Clip `AnimationLibrary` Prefab Binding (Milestone 64)
 
 - **4-Clip Runtime Animations (`src/providers/verticalSliceDirector.ts`, `src/export/godotPrefabBuilder.ts`, `src/export/godotPluginExporter.ts`, `src/export/godotRuntimeScripts.ts`):** Populates `idle`, `run`, `attack`, and `hurt` clips across Director cast entities, synthesizes per-clip `Animation` sub-resources in `exportComposableEntityTscn()` when `animationClips` are provided (preserving legacy `load_steps=11` when omitted), and selects `"run"` vs `"idle"` dynamically inside `PlayerController.gd` and `EnemyAiController.gd`.
+
+## 133. Pluggable 10-Task `ModelRouter` & `GameDesignSpec` (Milestone 65)
+
+- **Specialized Model Routing & GDD-as-Code (`packages/model-router/src/routerCore.ts`, `src/domain/gameDesignSpec.ts`, `src/db/database.ts`, `src/ui/director/DirectorStudioView.tsx`):** Expands `ModelTaskKindSchema` to 10 roles (`game-design-architect`, `mechanics-coder`, `level-architect`, `narrative-writer`, `music-composer`, `playtest-agent`, plus legacy 4 tasks with Zod `.default()` backward compatibility) and persists `GameDesignSpecSchema` in Dexie `version(12)` (`gameDesignSpecs`).
+
+## 134. `EventBus.gd`, Modular Mechanics Synthesizer & Compile-Repair Loop (Milestone 66)
+
+- **Decoupled Gameplay Scripts (`src/export/godotMechanicsExporter.ts`, `src/providers/mechanicsCoderAdapter.ts`, `src/sync/syncOwnership.ts`):** Emits `EventBus.gd` (`NibgridEventBus`), `AbilityModule.gd` (`DashAbility`, `DoubleJumpAbility`, `WallJumpAbility`, `DeflectAbility`), `BossController.gd`, `SceneMechanism.gd`, and `InventoryQuestManager.gd`, backed by a bounded 3-attempt GDScript static + headless compile-repair loop (`synthesizeAndRepairMechanicModule`).
+
+## 135. `SceneBlueprintV2` Multi-Layer Level Architect & Jump-Arc Reachability Solver (Milestone 67)
+
+- **Kinematic Reachability Proof (`src/processing/sceneReachability.ts`, `src/processing/roomLayoutCore.ts`, `src/export/godotRoomExporter.ts`):** Adds optional `extras` (`oneWayPlatforms`, `hazards`, `movingPlatforms`, `mechanisms`, `lightingZones`) to `RoomLayoutBlueprintSchema`, mathematically verifies reachability from `playerSpawn` via `computePlayerJumpEnvelope()` + `auditRoomReachability()`, and auto-inserts bridging stepping platforms via `autoRepairRoomReachability()`.
+
+## 136. Full UI Flows, Multi-Slot Save, Cutscenes & Adaptive Music (Milestone 68)
+
+- **Runtime Systems & Remapping (`src/export/godotSystemsExporter.ts`, `src/export/godotRuntimeScripts.ts`, `src/export/godotGameKitExporter.ts`):** Upgrades `SaveManager.gd` to multi-slot versioned `v2` persistence (`slot_1..3`), adds `MusicManager.gd` (`explore`/`combat`/`boss` crossfades on `EventBus`) and `CutsceneRunner.gd`, and wires `InventoryPanel`, `QuestLogPanel`, dynamic input prompts, and persistent `InputMap` remapping into `GameShell.gd` & `main.tscn`.
+
+## 137. Autonomous Headless Godot `BotPlaytester.gd` & Self-Healing Triage (Milestone 69)
+
+- **Zero-Human Smoke Suite (`src/export/godotBotPlaytesterExporter.ts`, `src/processing/playtestTriage.ts`, `.github/workflows/ci.yml`):** Emits `addons/nibgrid_autotest/run_bot.gd` executed directly by real Godot `4.3-stable` headless in GitHub Actions CI (`playtest_report.json`), paired with in-browser reachability + scene-graph audit and `playtest_report.json` triage inside `ShipToGodotPanel.tsx`.
+
+## 138. Storefront Capsule Kit & Multi-Platform Export Workflow (Milestone 70)
+
+- **Packaging & Release Automation (`src/export/storefrontKitExporter.ts`, `.github/workflows/export-game.yml`):** Generates palette-locked Steam (`920×430`, `462×174`) and itch.io (`630×500`) capsule PNGs + `STOREFRONT_METADATA.json` downloadable as a `.zip` from Ship to Godot, alongside a manual `export-game.yml` artifact build workflow.
+

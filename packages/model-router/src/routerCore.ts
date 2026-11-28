@@ -5,6 +5,12 @@ export const ModelTaskKindSchema = z.enum([
   'sprite-inpaint',
   'vision-qa',
   'audio',
+  'game-design-architect',
+  'mechanics-coder',
+  'level-architect',
+  'narrative-writer',
+  'music-composer',
+  'playtest-agent',
 ]);
 export type ModelTaskKind = z.infer<typeof ModelTaskKindSchema>;
 
@@ -80,6 +86,30 @@ export const TaskRoutingTableSchema = z.object({
   'sprite-inpaint': TaskRouteRuleSchema,
   'vision-qa': TaskRouteRuleSchema,
   audio: TaskRouteRuleSchema,
+  'game-design-architect': TaskRouteRuleSchema.default({
+    primaryId: 'antigravity-acp',
+    fallbacks: ['gemini-cloud', 'ollama-local', 'offline-mock'],
+  }),
+  'mechanics-coder': TaskRouteRuleSchema.default({
+    primaryId: 'ollama-local',
+    fallbacks: ['antigravity-acp', 'gemini-cloud', 'offline-mock'],
+  }),
+  'level-architect': TaskRouteRuleSchema.default({
+    primaryId: 'antigravity-acp',
+    fallbacks: ['gemini-cloud', 'litert-local', 'offline-mock'],
+  }),
+  'narrative-writer': TaskRouteRuleSchema.default({
+    primaryId: 'gemini-cloud',
+    fallbacks: ['litert-local', 'ollama-local', 'offline-mock'],
+  }),
+  'music-composer': TaskRouteRuleSchema.default({
+    primaryId: 'gemini-cloud',
+    fallbacks: ['offline-mock'],
+  }),
+  'playtest-agent': TaskRouteRuleSchema.default({
+    primaryId: 'gemini-cloud',
+    fallbacks: ['antigravity-acp', 'ollama-local', 'offline-mock'],
+  }),
 });
 export type TaskRoutingTable = z.infer<typeof TaskRoutingTableSchema>;
 
@@ -151,6 +181,30 @@ export function createDefaultTaskRoutingTable(): TaskRoutingTable {
     audio: {
       primaryId: 'gemini-cloud',
       fallbacks: ['offline-mock'],
+    },
+    'game-design-architect': {
+      primaryId: 'antigravity-acp',
+      fallbacks: ['gemini-cloud', 'ollama-local', 'offline-mock'],
+    },
+    'mechanics-coder': {
+      primaryId: 'ollama-local',
+      fallbacks: ['antigravity-acp', 'gemini-cloud', 'offline-mock'],
+    },
+    'level-architect': {
+      primaryId: 'antigravity-acp',
+      fallbacks: ['gemini-cloud', 'litert-local', 'offline-mock'],
+    },
+    'narrative-writer': {
+      primaryId: 'gemini-cloud',
+      fallbacks: ['litert-local', 'ollama-local', 'offline-mock'],
+    },
+    'music-composer': {
+      primaryId: 'gemini-cloud',
+      fallbacks: ['offline-mock'],
+    },
+    'playtest-agent': {
+      primaryId: 'gemini-cloud',
+      fallbacks: ['antigravity-acp', 'ollama-local', 'offline-mock'],
     },
   };
 }

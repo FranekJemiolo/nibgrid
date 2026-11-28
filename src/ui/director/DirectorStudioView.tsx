@@ -13,6 +13,11 @@ import {
   XCircle,
 } from 'lucide-react';
 import { createDefaultMockProviderConfig, db, repository } from '../../db/database';
+import {
+  draftGameDesignSpec,
+  validateGameDesignSpecCoherence,
+  type GameDesignSpec,
+} from '../../domain/gameDesignSpec';
 import type { GodotGraphValidationReport } from '../../export/godotProjectCompiler';
 import {
   createSliceJobRecord,
@@ -121,10 +126,27 @@ export function DirectorStudioView() {
   const [isRunning, setIsRunning] = useState(false);
   const [anchorBlobId, setAnchorBlobId] = useState<string | null>(null);
   const [graphReport, setGraphReport] = useState<GodotGraphValidationReport | null>(null);
+  const [gameDesignSpec, setGameDesignSpec] = useState<GameDesignSpec | null>(null);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (!activeProject) {
+      setGameDesignSpec(null);
+      return;
+    }
+    let cancelled = false;
+    void repository.getGameDesignSpec(activeProject.id).then((spec) => {
+      if (!cancelled) {
+        setGameDesignSpec(spec ?? null);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeProject, activeJob?.updatedAt]);
 
   useEffect(() => {
     if (isRunning) return;
@@ -553,6 +575,102 @@ export function DirectorStudioView() {
           <span>{errorMsg}</span>
         </div>
       )}
+
+      {/* M65: Game Design Spec (GDD-as-Code) Panel */}
+      <section
+        data-testid="director-gdd-panel"
+        className="space-y-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span className="text-xs font-semibold tracking-wider text-zinc-400 uppercase">
+              Game Design Spec (GDD-as-Code)
+            </span>
+            <p className="text-[11px] text-zinc-400">
+              {gameDesignSpec
+                ? `${gameDesignSpec.coreLoop}`
+                : 'No GDD spec saved yet — generate abilities, boss phases, gates & adaptive music stems.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            data-testid="director-generate-gdd-btn"
+            disabled={isRunning}
+            onClick={() => {
+              if (!activeProject) return;
+              const tpl = genre === 'top-down' ? 'top-down-action' : 'side-platformer';
+              const drafted = draftGameDesignSpec({
+                projectId: activeProject.id,
+                title: activeProject.name,
+                prompt,
+                genre: tpl,
+              });
+              void repository.saveGameDesignSpec(drafted).then((saved) => {
+                setGameDesignSpec(saved);
+              });
+            }}
+            className="inline-flex items-center gap-1.5 rounded border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-200 hover:bg-amber-500/20 disabled:opacity-50"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            {gameDesignSpec ? 'Regenerate GDD' : 'Generate GDD Spec'}
+          </button>
+        </div>
+
+        {gameDesignSpec && (
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <div className="rounded border border-[#2A2A2E] bg-[#141418] p-2 text-[11px]">
+              <div className="font-semibold text-zinc-200">
+                Abilities ({gameDesignSpec.abilities.filter((a) => a.enabled).length}/
+                {gameDesignSpec.abilities.length})
+              </div>
+              <div className="mt-1 flex flex-wrap gap-1">
+                {gameDesignSpec.abilities.map((ab) => (
+                  <button
+                    key={ab.id}
+                    type="button"
+                    data-testid={`gdd-ability-toggle-${ab.id}`}
+                    onClick={() => {
+                      const updated: GameDesignSpec = {
+                        ...gameDesignSpec,
+                        abilities: gameDesignSpec.abilities.map((it) =>
+                          it.id === ab.id ? { ...it, enabled: !it.enabled } : it,
+                        ),
+                        updatedAt: Date.now(),
+                      };
+                      void repository.saveGameDesignSpec(updated).then(setGameDesignSpec);
+                    }}
+                    className={`rounded border px-1.5 py-0.5 font-mono text-[10px] ${
+                      ab.enabled
+                        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
+                        : 'border-zinc-700 bg-zinc-900 text-zinc-400 line-through'
+                    }`}
+                  >
+                    {ab.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="rounded border border-[#2A2A2E] bg-[#141418] p-2 text-[11px]">
+              <div className="font-semibold text-zinc-200">Boss Encounter</div>
+              <div className="mt-1 text-zinc-400">
+                {gameDesignSpec.bossEncounters[0]
+                  ? `${gameDesignSpec.bossEncounters[0].displayName} (${gameDesignSpec.bossEncounters[0].maxHp} HP · ${gameDesignSpec.bossEncounters[0].phases.length} phases)`
+                  : 'None configured'}
+              </div>
+            </div>
+            <div className="rounded border border-[#2A2A2E] bg-[#141418] p-2 text-[11px]">
+              <div className="font-semibold text-zinc-200">Audio &amp; Cutscenes</div>
+              <div className="mt-1 text-zinc-400">
+                Stems: {gameDesignSpec.musicStems.map((s) => s.id).join(' / ')} · Beats:{' '}
+                {gameDesignSpec.introCutscene.length} ·{' '}
+                {validateGameDesignSpecCoherence(gameDesignSpec).ok
+                  ? 'Coherent ✓'
+                  : 'Check warnings'}
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
 
       {/* 2. Golden Reference Visual Approval Gate */}
       {anchorAwaiting && activeJob && (

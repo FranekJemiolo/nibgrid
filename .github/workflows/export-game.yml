@@ -1,0 +1,65 @@
+name: Export Godot Release Artifacts
+
+on:
+  workflow_dispatch:
+    inputs:
+      project_label:
+        description: 'Demo project export label'
+        required: false
+        default: 'crimson-whisker-lunar-starbase'
+
+jobs:
+  export-and-autotest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Export Turnkey Godot 4 Project
+        run: |
+          npm run export:demo-godot -- /tmp/nibgrid-release-godot
+          test -f /tmp/nibgrid-release-godot/export_presets.cfg
+          test -f /tmp/nibgrid-release-godot/addons/nibgrid_autotest/run_bot.gd
+
+      - name: Cache Godot 4.3-stable headless Linux binary
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: /tmp/godot-bin
+          key: godot-4.3-stable-linux-x86_64
+
+      - name: Download Godot 4.3-stable headless binary
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /tmp/godot-bin
+          curl -sSL -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot-bin
+          chmod +x /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64
+
+      - name: Run Headless Import, Check & Autonomous Playtest
+        run: |
+          /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64 --headless --path /tmp/nibgrid-release-godot --import --quit
+          /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64 --headless --path /tmp/nibgrid-release-godot --quit --check-only
+          /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64 --headless --path /tmp/nibgrid-release-godot --script res://addons/nibgrid_autotest/run_bot.gd
+
+      - name: Package Godot Project & Playtest Report
+        run: |
+          mkdir -p /tmp/release-artifacts
+          tar -czf /tmp/release-artifacts/${{ github.event.inputs.project_label || 'crimson-whisker-lunar-starbase' }}-godot4.tar.gz -C /tmp/nibgrid-release-godot .
+          cp /tmp/nibgrid-release-godot/playtest_report.json /tmp/release-artifacts/playtest_report.json
+
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nibgrid-godot4-release-bundle
+          path: /tmp/release-artifacts/

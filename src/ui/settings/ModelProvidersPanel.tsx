@@ -51,6 +51,30 @@ const TASK_LABELS: Record<ModelTaskKind, { readonly title: string; readonly subt
     title: 'Game Audio & Lyria / SFX (M14/M15)',
     subtitle: 'Procedural 16-bit WAV foley, Lyria music & Gemini SFX cues',
   },
+  'game-design-architect': {
+    title: 'Game Design Architect (M65)',
+    subtitle: 'Structured GDD-as-Code generation: mechanics, progression gates & boss pacing',
+  },
+  'mechanics-coder': {
+    title: 'Godot 4 Mechanics Coder (M66)',
+    subtitle: 'Strictly typed AbilityModule, Boss FSM & EventBus GDScript synthesis',
+  },
+  'level-architect': {
+    title: 'Multi-Layer Level Architect (M67)',
+    subtitle: 'Jump-arc validated platforms, hazards, switches, lighting & secrets',
+  },
+  'narrative-writer': {
+    title: 'Narrative & Quest Writer (M47/M68)',
+    subtitle: 'Branching dialogues, NPC lore, cutscene beats & multi-locale copy',
+  },
+  'music-composer': {
+    title: 'Adaptive Music Composer (M68)',
+    subtitle: 'Crossfading explore, combat & boss stems synchronized to EventBus signals',
+  },
+  'playtest-agent': {
+    title: 'Playtest Triage Analyst (M69)',
+    subtitle: 'Interprets headless Godot telemetry & proposes minimal scene/balance fixes',
+  },
 };
 
 function loadPersistedRoutingTable(): TaskRoutingTable {

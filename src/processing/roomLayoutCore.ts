@@ -7,6 +7,7 @@ import {
   getCanonicalBlob47Masks,
   getCanonicalWang16Masks,
 } from './autoTile';
+import { SceneBlueprintExtrasSchema } from './sceneReachability';
 
 export const RoomCellKindSchema = z.union([z.literal(0), z.literal(1), z.literal(2)]);
 export type RoomCellKind = z.infer<typeof RoomCellKindSchema>;
@@ -38,6 +39,7 @@ export const RoomLayoutBlueprintSchema = z
       cellY: z.number().int().nonnegative(),
     }),
     entities: z.array(RoomEntityPlacementSchema),
+    extras: SceneBlueprintExtrasSchema.optional(),
     notes: z.string().optional(),
   })
   .superRefine((bp, ctx) => {

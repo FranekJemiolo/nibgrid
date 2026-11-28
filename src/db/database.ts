@@ -57,6 +57,7 @@ import {
   ProjectNarrativeBundleSchema,
   type ProjectNarrativeBundle,
 } from '../narrative/dialogueSchemas';
+import { GameDesignSpecSchema, type GameDesignSpec } from '../domain/gameDesignSpec';
 
 export const OFFLINE_MOCK_PROVIDER_ID = 'offline-mock';
 export const ANTIGRAVITY_AGENT_PROVIDER_ID = 'antigravity-agent';
@@ -82,6 +83,7 @@ export class NibgridDatabase extends Dexie {
   worldGraphs!: Table<WorldGraph, string>;
   gameDataRegistries!: Table<GameDataRegistry, string>;
   narrativeBundles!: Table<ProjectNarrativeBundle, string>;
+  gameDesignSpecs!: Table<GameDesignSpec, string>;
 
   constructor(dbName = 'nibgrid-db') {
     super(dbName);
@@ -214,6 +216,24 @@ export class NibgridDatabase extends Dexie {
       worldGraphs: '&projectId, id, updatedAt',
       gameDataRegistries: '&projectId, updatedAt',
       narrativeBundles: '&projectId, updatedAt',
+    });
+    this.version(12).stores({
+      projects: 'id, updatedAt, name',
+      blobs: 'id, sha256, createdAt',
+      spriteNodes: 'id, projectId, parentId, [projectId+createdAt]',
+      providerConfigs: 'id, kind, updatedAt',
+      audioAssets: 'id, projectId, presetId, createdAt',
+      entities: '&id, projectId, slug',
+      syncTargets: '&projectId',
+      vaultItems: '&id, kind, name, createdAt',
+      qaReports: '&projectId, sheetHash',
+      rooms: '&id, projectId, slug',
+      sliceJobs: '&id, projectId, status, updatedAt',
+      agentCheckpoints: '&id, projectId, createdAt',
+      worldGraphs: '&projectId, id, updatedAt',
+      gameDataRegistries: '&projectId, updatedAt',
+      narrativeBundles: '&projectId, updatedAt',
+      gameDesignSpecs: '&projectId, updatedAt',
     });
   }
 }
@@ -1022,6 +1042,30 @@ export class NibgridRepository {
     return found ? ProjectNarrativeBundleSchema.parse(found) : undefined;
   }
 
+  async getGameDesignSpec(projectId: string): Promise<GameDesignSpec | undefined> {
+    const found = await this.database.gameDesignSpecs.get(projectId);
+    return found ? GameDesignSpecSchema.parse(found) : undefined;
+  }
+
+  async saveGameDesignSpec(spec: GameDesignSpec): Promise<GameDesignSpec> {
+    const validated = GameDesignSpecSchema.parse({
+      ...spec,
+      updatedAt: spec.updatedAt || Date.now(),
+    });
+    await this.database.transaction(
+      'rw',
+      [this.database.gameDesignSpecs, this.database.projects],
+      async () => {
+        await this.database.gameDesignSpecs.put(validated);
+        await this.database.projects
+          .where('id')
+          .equals(validated.projectId)
+          .modify({ updatedAt: nowIso() });
+      },
+    );
+    return validated;
+  }
+
   async saveNarrativeBundle(bundle: ProjectNarrativeBundle): Promise<ProjectNarrativeBundle> {
     const validated = ProjectNarrativeBundleSchema.parse({
       ...bundle,
@@ -1292,6 +1336,7 @@ export class NibgridRepository {
         this.database.qaReports,
         this.database.gameDataRegistries,
         this.database.narrativeBundles,
+        this.database.gameDesignSpecs,
       ],
       async () => {
         await this.database.spriteNodes.where('projectId').equals(projectId).delete();
@@ -1303,6 +1348,7 @@ export class NibgridRepository {
         await this.database.worldGraphs.delete(projectId);
         await this.database.gameDataRegistries.delete(projectId);
         await this.database.narrativeBundles.delete(projectId);
+        await this.database.gameDesignSpecs.delete(projectId);
         await this.database.syncTargets.delete(projectId);
         await this.database.qaReports.delete(projectId);
         await this.database.projects.delete(projectId);

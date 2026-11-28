@@ -22,6 +22,12 @@ import {
   createSliceNodeExecutor,
 } from '../providers/verticalSliceDirector';
 import { applyMissingGlyphFix } from '../ui/audit/fixItEngine';
+import { draftGameDesignSpec } from '../domain/gameDesignSpec';
+import {
+  autoRepairRoomReachability,
+  computePlayerJumpEnvelope,
+  draftSceneExtrasForRoom,
+} from '../processing/sceneReachability';
 import { commitZeroTouchAssetToDb } from './autoPipelineCommit';
 
 export interface SeedDemoProjectResult {
@@ -255,6 +261,39 @@ export async function seedCrimsonWhiskerDemoProject(
       updatedAt: new Date().toISOString(),
     };
     await repo.saveNarrativeBundle(applyMissingGlyphFix(withLunarBriefing));
+  }
+
+  // Milestone 65: Save GDD-as-Code specification (abilities, 3-phase Overseer Mech-9 boss, 3 music stems, cutscene)
+  const gameDesignSpec = draftGameDesignSpec({
+    projectId: refreshedProject.id,
+    title: refreshedProject.name,
+    prompt,
+    genre: 'side-platformer',
+  });
+  await repo.saveGameDesignSpec(gameDesignSpec);
+
+  // Milestone 67: Enrich seeded Lunar Starbase rooms with multi-layer platforms/mechanisms + verified jump-arc reachability
+  const seededRooms = await repo.listRooms(refreshedProject.id);
+  const envelope = computePlayerJumpEnvelope({
+    moveSpeedPx: 140,
+    jumpVelocityPx: -310,
+    gravityPx: 980,
+    tileSizePx: seededRooms[0]?.blueprint.tileSizePx ?? 16,
+    hasDoubleJump: true,
+    hasDash: true,
+  });
+  for (let i = 0; i < seededRooms.length; i++) {
+    const room = seededRooms[i]!;
+    const extras = draftSceneExtrasForRoom(room.blueprint, {
+      isStartRoom: i === 0,
+      isBossRoom: i === seededRooms.length - 1,
+    });
+    const repaired = autoRepairRoomReachability({ ...room.blueprint, extras }, envelope);
+    await repo.saveRoom({
+      ...room,
+      blueprint: repaired.blueprint,
+      updatedAt: Date.now(),
+    });
   }
 
   return {

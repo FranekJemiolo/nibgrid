@@ -20,7 +20,12 @@ export function classifySyncFileOwnership(relativePath: string): SyncFileOwnersh
     .replace(/\\/g, '/')
     .replace(/^res:\/\//i, '')
     .replace(/^\/+/, '');
-  if (SCAFFOLD_ONCE_EXACT_PATHS.has(clean) || clean.startsWith('scripts/runtime/')) {
+  if (
+    SCAFFOLD_ONCE_EXACT_PATHS.has(clean) ||
+    clean.startsWith('scripts/runtime/') ||
+    clean.startsWith('scripts/abilities/') ||
+    clean.startsWith('scripts/bosses/')
+  ) {
     return 'scaffold-once';
   }
   return 'nibgrid-managed';

@@ -91,3 +91,8 @@ jobs:
           /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64 --headless --path /tmp/crimson-whisker-godot --import --quit
           /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64 --headless --path /tmp/crimson-whisker-godot --quit --check-only
 
+      - name: Run Automated Godot 4 Bot Playtest (M69)
+        run: |
+          /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64 --headless --path /tmp/crimson-whisker-godot --script res://addons/nibgrid_autotest/run_bot.gd
+          node -e "const fs = require('fs'); const r = JSON.parse(fs.readFileSync('/tmp/crimson-whisker-godot/playtest_report.json', 'utf8')); console.log(JSON.stringify(r, null, 2)); if (!r.ok || r.scriptsVerified < 10 || r.roomsChecked < 1 || !r.saveLoadVerified) process.exit(1);"
+
