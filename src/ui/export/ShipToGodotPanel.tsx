@@ -384,7 +384,8 @@ export function ShipToGodotPanel() {
               ) : (
                 <ShieldAlert className="h-3.5 w-3.5" />
               )}
-              {graphReport.brokenReferences.length} broken res:// refs · {graphReport.totalFiles}{' '}
+              {graphReport.brokenReferences.length} broken res:// refs ·{' '}
+              {graphReport.placeholderReferences.length} placeholder_* · {graphReport.totalFiles}{' '}
               files
             </span>
           )}

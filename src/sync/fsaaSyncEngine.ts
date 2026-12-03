@@ -1,5 +1,6 @@
 import { zipSync } from 'fflate';
 import { NibgridRepository, db, type NibgridDatabase } from '../db/database';
+import { buildPlaceholderSubstitutionFiles, deriveAssetManifest } from '../domain/assetManifest';
 import {
   normalizeResSubpath,
   sanitizeEntitySlug,
@@ -636,7 +637,10 @@ export async function collectProjectGodotSyncFiles(
   spriteNodes: readonly SpriteNode[],
   audioAssets: readonly AudioAsset[],
   rooms?: readonly StoredRoomRecord[],
-  options?: { readonly gameKitTemplate?: GameKitTemplateId },
+  options?: {
+    readonly gameKitTemplate?: GameKitTemplateId;
+    readonly substituteMissingPlaceholders?: boolean;
+  },
 ): Promise<readonly VirtualSyncFile[]> {
   const deduped = new Map<string, VirtualSyncFile>();
   const entityResPaths: Record<string, string> = {};
@@ -951,6 +955,20 @@ export async function collectProjectGodotSyncFiles(
     }
   }
 
+  if (options?.substituteMissingPlaceholders) {
+    const manifest = deriveAssetManifest(gameDesignSpec ?? null, worldGraph ?? null, {
+      entities,
+      spriteNodes,
+      audioAssets,
+      rooms: effectiveRooms,
+      narrativeBundle,
+    });
+    const placeholderFiles = buildPlaceholderSubstitutionFiles(manifest, project.artBible.palette);
+    for (const file of placeholderFiles) {
+      deduped.set(file.relativePath, file);
+    }
+  }
+
   if (options?.gameKitTemplate) {
     const startRoom = effectiveRooms.find((r) => r.id === startRoomId) ?? effectiveRooms[0];
     const firstRoomSlug = startRoom
@@ -1007,7 +1025,10 @@ export async function collectAndValidateProjectGodotSyncFiles(
   spriteNodes: readonly SpriteNode[],
   audioAssets: readonly AudioAsset[],
   rooms?: readonly StoredRoomRecord[],
-  options?: { readonly gameKitTemplate?: GameKitTemplateId },
+  options?: {
+    readonly gameKitTemplate?: GameKitTemplateId;
+    readonly substituteMissingPlaceholders?: boolean;
+  },
 ): Promise<{
   readonly files: readonly VirtualSyncFile[];
   readonly validation: GodotGraphValidationReport;

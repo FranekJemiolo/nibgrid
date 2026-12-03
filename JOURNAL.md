@@ -1007,3 +1007,28 @@
 - `VITE_BASE_PATH=/nibgrid/ npm run build`: passed.
 - `npm run build:ext`: passed.
 - `npm run export:demo-godot -- /tmp/crimson-whisker-godot`: passed (`137` files, `112` checked references, `0` broken references).
+
+---
+
+## Milestone 76 (2026-12-03): Asset Needs Manifest, Coverage Dashboard, Routed Batch Fill & Placeholder Validator
+
+### Architectural Decisions & Trade-Offs
+
+- **Pure-TS Asset Needs Manifest & Placeholder Synthesizer (`src/domain/assetManifest.ts`):** Implemented `deriveAssetManifest(spec, worldGraph, projectState)` producing deterministic asset requirements across all 7 categories (`character-clip` across 4 clips per roster member, `tile` per room/biome, `parallax` layers, `ui` 9-slice widgets, `sfx` core + enabled GDD ability cues, `music-stem`, and `font` bitmap fonts) with live status (`ready` / `placeholder` / `missing`), canonical `res://` targets, and direct workshop deep-links (`Entity Hub`, `Auto-Tile Workshop`, `Parallax Workshop`, `UI Kit Workshop`, `Bitmap Font Workshop`, `Audio Foundry`, `Sprite Studio`). Added deterministic PNG/WAV placeholder synthesis (`buildPlaceholderSubstitutionFiles`).
+- **GameKit Validator Placeholder Flagging (`src/export/godotProjectCompiler.ts`, `src/sync/fsaaSyncEngine.ts`):** Added `placeholderReferences` tracking inside `validateGodotSceneGraph()` so any emitted `placeholder_*` asset filename or reference in `.tscn`/`.tres`/`.gd`/`.json`/`project.godot` fails integrity validation until eliminated; added opt-in `substituteMissingPlaceholders` in `collectProjectGodotSyncFiles()`.
+- **Routed Batch Fill & Upfront Cost Estimation (`src/providers/assetManifestBatchFill.ts`):** Implemented `estimateManifestBatchCost()` and sequential `runAssetManifestBatchFill()` exclusively inside `src/providers/` via `getProviderForTask()` (preserving 0 `verify-routing.ts` violations), generating missing sprites/entities, tiles, parallax layers, UI kits, fonts, SFX WAVs, and loopable music stems while enforcing `ProjectCostLedger` budget caps with atomic orphan blob cleanup (`0` orphans).
+- **Director Coverage Dashboard (`src/ui/director/AssetManifestPanel.tsx`, `src/ui/director/DirectorStudioView.tsx`, `src/ui/export/ShipToGodotPanel.tsx`):** Surfaced real-time coverage meters (`ready/total (%)`), category filter pills, upfront USD estimate badge, `placeholder_*` / broken-ref integrity badge, click-through workshop actions, and abortable **"Generate missing"** execution inside Director Studio.
+
+### Verification Results
+
+- `grep -rn "?key=" src packages --include="*.ts" --include="*.tsx"`: `0` matches.
+- `npm run format:check`: passed.
+- `npm run typecheck`: passed (`tsc --noEmit`, 0 errors).
+- `npm run lint`: passed (`eslint .`, 0 errors).
+- `npm run verify:parity`: passed (`verify-parity` `ok: true`, `tabCount: 21`, `studioToolCount: 13`, `mcpToolCount: 14`; `verify-routing` `ok: true`, `scannedFiles: 259`, `violations: []`).
+- `npm run test:unit`: passed (`107` test files, `371/371` tests passed, including `tests/unit/m76-asset-manifest.test.ts`).
+- `python3 -m unittest tests/unit/test_nibgrid_bridge.py -v`: passed (`6/6` tests).
+- `npm run test:e2e`: passed (`84/84` Chromium Playwright tests passed, including `tests/e2e/m76-asset-manifest-e2e.spec.ts` verifying `< 100%` start -> `Generate missing` -> `100%` ready with `0 placeholder_*` and `0 broken res:// refs`).
+- `VITE_BASE_PATH=/nibgrid/ npm run build`: passed.
+- `npm run build:ext`: passed.
+- `npm run export:demo-godot -- /tmp/crimson-whisker-godot`: passed (`137` files, `112` checked references, `0` broken references).

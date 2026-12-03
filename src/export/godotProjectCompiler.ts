@@ -6,11 +6,17 @@ export interface GodotBrokenRef {
   readonly missingResPath: string;
 }
 
+export interface GodotPlaceholderRef {
+  readonly filePath: string;
+  readonly placeholderPath: string;
+}
+
 export interface GodotGraphValidationReport {
   readonly ok: boolean;
   readonly totalFiles: number;
   readonly checkedReferences: number;
   readonly brokenReferences: readonly GodotBrokenRef[];
+  readonly placeholderReferences: readonly GodotPlaceholderRef[];
 }
 
 export interface ResolvedEntityGameKitAssets {
@@ -88,15 +94,45 @@ export function validateGodotSceneGraph(
 ): GodotGraphValidationReport {
   const filePathSet = new Set(files.map((f) => normalizeRelPath(f.relativePath)));
   const brokenReferences: GodotBrokenRef[] = [];
+  const placeholderReferences: GodotPlaceholderRef[] = [];
+  const seenPlaceholderKeys = new Set<string>();
   let checkedReferences = 0;
+
+  const pushPlaceholderRef = (filePath: string, placeholderPath: string) => {
+    const key = `${filePath}::${placeholderPath}`;
+    if (seenPlaceholderKeys.has(key)) return;
+    seenPlaceholderKeys.add(key);
+    placeholderReferences.push({ filePath, placeholderPath });
+  };
 
   for (const file of files) {
     const rel = normalizeRelPath(file.relativePath);
     const lower = rel.toLowerCase();
-    if (!lower.endsWith('.tscn') && !lower.endsWith('.tres') && lower !== 'project.godot') {
+    if (/(?:^|\/)placeholder_/i.test(rel)) {
+      pushPlaceholderRef(rel, `res://${rel}`);
+    }
+    if (
+      !lower.endsWith('.tscn') &&
+      !lower.endsWith('.tres') &&
+      !lower.endsWith('.gd') &&
+      !lower.endsWith('.json') &&
+      lower !== 'project.godot'
+    ) {
       continue;
     }
     const text = decodeSyncFileText(file);
+    const placeholderRegex = /(?:res:\/\/[^"'\s)]*)?(?:^|\/|\b)placeholder_[a-z0-9_.-]+/gi;
+    let phMatch: RegExpExecArray | null;
+    while ((phMatch = placeholderRegex.exec(text)) !== null) {
+      const matched = phMatch[0].trim();
+      if (matched) {
+        pushPlaceholderRef(rel, matched);
+      }
+    }
+
+    if (!lower.endsWith('.tscn') && !lower.endsWith('.tres') && lower !== 'project.godot') {
+      continue;
+    }
     const refs = extractResReferences(rel, text);
     for (const refPath of refs) {
       checkedReferences++;
@@ -110,10 +146,11 @@ export function validateGodotSceneGraph(
   }
 
   return {
-    ok: brokenReferences.length === 0,
+    ok: brokenReferences.length === 0 && placeholderReferences.length === 0,
     totalFiles: files.length,
     checkedReferences,
     brokenReferences,
+    placeholderReferences,
   };
 }
 

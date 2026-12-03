@@ -54,6 +54,7 @@ import {
 } from '../../sync/fsaaSyncEngine';
 import { GamePipelineRibbon } from '../layout/GamePipelineRibbon';
 import { BlobImage } from '../components/BlobImage';
+import { AssetManifestPanel } from './AssetManifestPanel';
 
 const DIRECTOR_PITCH_PRESETS: readonly {
   readonly label: string;
@@ -106,11 +107,14 @@ export function DirectorStudioView() {
     entities,
     rooms,
     audioAssets,
+    worldGraph,
+    narrativeBundle,
     sliceJobs,
     providers,
     selectedProviderId,
     routingTable,
     providerAvailability,
+    budgetCapUsd,
     setLastRoutingNotice,
     checkAndReserveBudget,
     recordCostLedgerEntry,
@@ -120,6 +124,7 @@ export function DirectorStudioView() {
     refreshSpriteNodes,
     refreshEntities,
     refreshRooms,
+    refreshAudioAssets,
     refreshWorldGraph,
     refreshGameDataRegistry,
     refreshNarrativeBundle,
@@ -901,6 +906,32 @@ export function DirectorStudioView() {
           </div>
         )}
       </section>
+
+      {/* M76: Live Asset Needs Manifest & Batch Fill */}
+      <AssetManifestPanel
+        project={activeProject}
+        genre={genre}
+        gameDesignSpec={gameDesignSpec}
+        worldGraph={worldGraph}
+        entities={entities}
+        spriteNodes={spriteNodes}
+        audioAssets={audioAssets}
+        rooms={rooms}
+        narrativeBundle={narrativeBundle}
+        providers={providers}
+        selectedProviderId={selectedProviderId}
+        routingTable={routingTable}
+        providerAvailability={providerAvailability}
+        budgetCapUsd={budgetCapUsd}
+        checkAndReserveBudget={checkAndReserveBudget}
+        recordCostLedgerEntry={recordCostLedgerEntry}
+        onRoutingNotice={setLastRoutingNotice}
+        refreshSpriteNodes={refreshSpriteNodes}
+        refreshEntities={refreshEntities}
+        refreshAudioAssets={refreshAudioAssets}
+        refreshRooms={refreshRooms}
+        navigate={navigate}
+      />
 
       {/* 2. Golden Reference Visual Approval Gate */}
       {anchorAwaiting && activeJob && (
