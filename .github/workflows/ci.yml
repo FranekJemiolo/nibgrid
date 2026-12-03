@@ -21,7 +21,7 @@ jobs:
           cache-dependency-path: package-lock.json
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci || (sleep 5 && npm ci)
 
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
@@ -66,7 +66,7 @@ jobs:
           cache-dependency-path: package-lock.json
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci || (sleep 5 && npm ci)
 
       - name: Export Crimson Whisker Godot 4 demo
         run: npm run export:demo-godot -- /tmp/crimson-whisker-godot
@@ -128,7 +128,7 @@ jobs:
           cache-dependency-path: package-lock.json
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci || (sleep 5 && npm ci)
 
       - name: Export Godot 4 demo for template ${{ matrix.template }}
         run: npm run export:demo-godot -- "/tmp/nibgrid-tpl-${{ matrix.template }}" --template=${{ matrix.template }} --seed=42
@@ -170,7 +170,7 @@ jobs:
           cache-dependency-path: package-lock.json
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci || (sleep 5 && npm ci)
 
       - name: Export Crimson Whisker Godot 4 demo
         run: npm run export:demo-godot -- /tmp/crimson-whisker-godot
@@ -212,7 +212,7 @@ jobs:
           cache-dependency-path: package-lock.json
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci || (sleep 5 && npm ci)
 
       - name: Export Crimson Whisker Godot 4 demo
         run: npm run export:demo-godot -- /tmp/crimson-whisker-godot

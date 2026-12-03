@@ -128,9 +128,12 @@ export function generateSeededRogueliteRooms(
       hasDash: true,
     });
 
-  const nonPlayerSlugs = (params.availableEntitySlugs ?? [])
-    .map((s) => sanitizeRoomSlug(s))
-    .filter((s) => !s.includes('player') && !s.includes('hero'));
+  const normalizedEntitySlugs = (params.availableEntitySlugs ?? []).map((s) => sanitizeRoomSlug(s));
+  const heroSlug =
+    normalizedEntitySlugs.find((s) => s.includes('hero') || s.includes('player')) ?? null;
+  const nonPlayerSlugs = normalizedEntitySlugs.filter(
+    (s) => !s.includes('player') && !s.includes('hero'),
+  );
   const enemyPool = nonPlayerSlugs.length > 0 ? nonPlayerSlugs : ['security_drone', 'riot_bot'];
 
   const basePatternOffset = Math.floor(rand() * 4);
@@ -147,6 +150,15 @@ export function generateSeededRogueliteRooms(
 
     const slug = sanitizeRoomSlug(`roguelite_s${Math.abs(safeSeed)}_room_${i + 1}`);
     const entities: RoomEntityPlacement[] = [];
+    if (i === 0 && heroSlug) {
+      entities.push({
+        id: `${slug}_${heroSlug}_spawn`,
+        entitySlug: heroSlug,
+        cellX: spawnCellX,
+        cellY: spawnCellY,
+        facing: 'right',
+      });
+    }
     const enemyCount = 1 + (Math.floor(rand() * 2) % 2);
     for (let e = 0; e < enemyCount; e++) {
       const entitySlug = enemyPool[(i + e) % enemyPool.length] ?? 'security_drone';
