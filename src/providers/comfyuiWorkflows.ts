@@ -100,6 +100,8 @@ export interface InjectComfyUiWorkflowParams {
   adherence: AdherenceLevel;
   sketchFilename: string;
   maskFilename?: string;
+  heroReferenceFilenames?: readonly string[];
+  ipAdapterWeight?: number;
 }
 
 export interface InjectedComfyUiWorkflow {
@@ -230,6 +232,8 @@ export function injectComfyUiWorkflow(
 
   const cloned = deepCloneValue(templateSource);
   const denoise = ADHERENCE_DENOISE_WEIGHTS[params.adherence];
+  const heroRefs = (params.heroReferenceFilenames ?? []).filter((f) => f.trim().length > 0);
+  const ipAdapterWeight = params.ipAdapterWeight ?? 0.78;
   const tokens: Record<string, string | number> = {
     '{{PROMPT}}': params.prompt,
     '{{NEGATIVE}}': params.negativePrompt,
@@ -237,9 +241,68 @@ export function injectComfyUiWorkflow(
     '{{SKETCH_FILENAME}}': params.sketchFilename,
     '{{MASK_FILENAME}}': params.maskFilename ?? params.sketchFilename,
     '{{DENOISE}}': denoise,
+    '{{HERO_REF_FILENAME}}': heroRefs[0] ?? params.sketchFilename,
+    '{{HERO_REF_SIDE_FILENAME}}': heroRefs[1] ?? heroRefs[0] ?? params.sketchFilename,
+    '{{HERO_REF_BACK_FILENAME}}': heroRefs[2] ?? heroRefs[0] ?? params.sketchFilename,
+    '{{IPADAPTER_WEIGHT}}': ipAdapterWeight,
   };
 
   const injected = replacePlaceholders(cloned, tokens) as ComfyUiWorkflowGraph;
+
+  if (heroRefs.length > 0) {
+    const hasIpAdapter = Object.values(injected).some(
+      (n) => n.class_type === 'IPAdapterApply' || n.class_type === 'IPAdapterAdvanced',
+    );
+    if (!hasIpAdapter) {
+      const kSamplerEntry = Object.entries(injected).find(([, n]) => n.class_type === 'KSampler');
+      const baseModelRef = kSamplerEntry?.[1].inputs.model ?? ['1', 0];
+
+      injected.hero_clip_vision = {
+        class_type: 'CLIPVisionLoader',
+        inputs: {
+          clip_name: 'CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors',
+        },
+      };
+      injected.hero_ipadapter_loader = {
+        class_type: 'IPAdapterModelLoader',
+        inputs: {
+          ipadapter_file: 'ip-adapter-plus_sdxl_vit-h.safetensors',
+        },
+      };
+      const loaderRefs: Array<[string, number]> = [];
+      heroRefs.slice(0, 3).forEach((filename, idx) => {
+        const loaderId = `hero_ref_loader_${idx}`;
+        injected[loaderId] = {
+          class_type: 'LoadImage',
+          inputs: {
+            image: filename,
+            upload: 'image',
+          },
+        };
+        loaderRefs.push([loaderId, 0]);
+      });
+
+      injected.hero_ipadapter_apply = {
+        class_type: 'IPAdapterApply',
+        inputs: {
+          ipadapter: ['hero_ipadapter_loader', 0],
+          clip_vision: ['hero_clip_vision', 0],
+          image: loaderRefs[0]!,
+          reference_images: loaderRefs,
+          model: baseModelRef,
+          weight: ipAdapterWeight,
+          noise: 0.1,
+          weight_type: 'linear',
+          start_at: 0.0,
+          end_at: 1.0,
+        },
+      };
+
+      if (kSamplerEntry) {
+        kSamplerEntry[1].inputs.model = ['hero_ipadapter_apply', 0];
+      }
+    }
+  }
 
   return {
     workflowVersion: COMFYUI_WORKFLOW_VERSION,

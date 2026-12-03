@@ -107,6 +107,7 @@ export async function commitStagedTurn(
       database.vaultItems,
       database.blobs,
       database.worldGraphs,
+      database.heroSheets,
       database.gameDataRegistries,
       database.narrativeBundles,
     ],
@@ -326,6 +327,7 @@ export async function rejectStagedTurn(
       database.vaultItems,
       database.blobs,
       database.worldGraphs,
+      database.heroSheets,
     ],
     async () => {
       const orphans = await findOrphanBlobIds(database);
@@ -366,6 +368,7 @@ export async function restoreCheckpoint(
       database.vaultItems,
       database.blobs,
       database.worldGraphs,
+      database.heroSheets,
       database.gameDataRegistries,
       database.narrativeBundles,
     ],

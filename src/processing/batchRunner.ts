@@ -526,6 +526,7 @@ export async function rollbackBatchRun(
       database.vaultItems,
       database.agentCheckpoints,
       database.worldGraphs,
+      database.heroSheets,
     ],
     async () => {
       for (let i = rollbackManifest.length - 1; i >= 0; i--) {
@@ -605,6 +606,7 @@ export async function cleanupSupersededBatchBlobs(database: NibgridDatabase): Pr
       database.vaultItems,
       database.agentCheckpoints,
       database.worldGraphs,
+      database.heroSheets,
     ],
     async () => {
       const orphans = await findOrphanBlobIds(database);

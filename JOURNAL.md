@@ -982,3 +982,28 @@
 - `VITE_BASE_PATH=/nibgrid/ npm run build`: passed.
 - `npm run build:ext`: passed.
 - `npm run export:demo-godot -- /tmp/crimson-whisker-godot`: passed (`137` files, `112` checked references, `0` broken references).
+
+---
+
+## Milestone 75 (2026-12-03): Hero Sheet Identity Lock, Consistency Score & Auto-Reroll DAG Flagging
+
+### Architectural Decisions & Trade-Offs
+
+- **Persistent Hero Sheet Reference Packs & Dexie v14 (`src/domain/heroSheet.ts`, `src/db/database.ts`):** Added `HeroSheetPackSchema` (`turnaround` front/side/back blob IDs, locked palette hex list, base64 silhouette mask, normalized 283-dim `embedding`, and `consistencyThreshold`) stored in Dexie `version(14)` (`heroSheets`), wired into orphan-blob GC (`findOrphanBlobIds`, cascade deletes, and outer GC transactions in `batchRunner.ts`, `stagingTransactions.ts`, and `turnaroundCommit.ts`).
+- **Multi-Signal Consistency Scoring (`src/processing/heroConsistency.ts`):** Implemented `consistencyScore()` combining weighted palette compliance (`45%`), foreground silhouette IoU (`25%`), and L2-normalized spatial + color histogram embedding cosine similarity (`30%`) so identical renders score `>= 0.99`, palette-swapped variants fall below the default `0.75` threshold, and distinct sprites score `< 0.5`. Added `synthesizeTurnaroundViews()` and `buildHeroSheetRecordFromRgba()` so Studio hero locks automatically build front/side/back reference packs without external dependencies.
+- **Provider Reference Injection (`src/providers/types.ts`, `src/providers/geminiProvider.ts`, `src/providers/comfyuiWorkflows.ts`, `src/providers/comfyuiProvider.ts`):** Extended `ProviderGenerateRequest` with `heroSheet` identity lock metadata; updated Gemini generate/inpaint payloads to inject turnaround reference images via `inlineData` parts alongside `x-goog-api-key` header auth (zero `?key=` URL params); updated ComfyUI txt2img/inpaint workflow builders and execution to upload Hero Sheet turnaround PNGs and wire `LoadImage` + `CLIPVisionLoader` + `IPAdapterModelLoader` + `IPAdapterApply` nodes before `KSampler`.
+- **Auto-Reroll Loop & Lineage DAG Rejection Flagging (`src/domain/schemas.ts`, `src/ui/studio/SpriteStudio.tsx`, `src/ui/studio/GenerationInspector.tsx`, `src/ui/studio/DagTreeDock.tsx`):** Added `consistencyMeta` (`score`, `threshold`, `rejected`, `attempt`, `heroSheetId`, breakdown metrics) to `SpriteNodeSchema`, added **Lock Hero Sheet Identity** + configurable threshold controls to `GenerationInspector`, executed bounded auto-rerolls when generated candidates score below threshold, persisted every attempt to the Lineage DAG, and surfaced `Rejected` (`#fca5a5`) vs `On-Model` badges on DAG cards.
+
+### Verification Results
+
+- `grep -rn "?key=" src packages --include="*.ts" --include="*.tsx"`: `0` matches.
+- `npm run format:check`: passed.
+- `npm run typecheck`: passed (`tsc --noEmit`, 0 errors).
+- `npm run lint`: passed (`eslint .`, 0 errors).
+- `npm run verify:parity`: passed (`verify-parity` `ok: true`, `tabCount: 21`, `studioToolCount: 13`, `mcpToolCount: 14`; `verify-routing` `ok: true`, `scannedFiles: 256`, `violations: []`).
+- `npm run test:unit`: passed (`106` test files, `368/368` tests passed, including `tests/unit/m75-consistency.test.ts`).
+- `python3 -m unittest tests/unit/test_nibgrid_bridge.py -v`: passed (`6/6` tests).
+- `npm run test:e2e`: passed (`83/83` Chromium Playwright tests passed, including `tests/e2e/m75-identity-lock-e2e.spec.ts` verifying off-model attempt 1 rejection, automatic attempt 2 acceptance, and Lineage DAG flagging).
+- `VITE_BASE_PATH=/nibgrid/ npm run build`: passed.
+- `npm run build:ext`: passed.
+- `npm run export:demo-godot -- /tmp/crimson-whisker-godot`: passed (`137` files, `112` checked references, `0` broken references).

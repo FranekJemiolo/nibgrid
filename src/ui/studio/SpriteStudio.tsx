@@ -33,6 +33,7 @@ import {
   forkFromAncestor,
   getAncestorPath,
 } from '../../domain/dag';
+import type { HeroSheetPack } from '../../domain/heroSheet';
 import { compilePrompt, type PromptSheetLayout } from '../../domain/promptCompiler';
 import type { SpriteNode } from '../../domain/schemas';
 import {
@@ -41,6 +42,11 @@ import {
 } from '../../export/animationExporter';
 import { toAssetSlug, triggerBlobDownload } from '../../export/zipPackager';
 import { CanvasHistory } from '../../processing/history';
+import {
+  buildHeroSheetRecordFromRgba,
+  consistencyScore,
+  synthesizeTurnaroundViews,
+} from '../../processing/heroConsistency';
 import { sha256Bytes } from '../../processing/hash';
 import {
   base64ToUint8,
@@ -63,7 +69,12 @@ import {
 import type { BridgeCritiqueResponse } from '../../providers/bridgeContract';
 import { ProviderError } from '../../providers/errors';
 import { getProviderForTask } from '../../providers/taskRouter';
-import type { GoldenReferencePayload } from '../../providers/types';
+import type {
+  GoldenReferencePayload,
+  HeroSheetLockContext,
+  HeroSheetReferencePayload,
+  ProviderOutput,
+} from '../../providers/types';
 import { useAppStore } from '../../store/useAppStore';
 import { normalizeSketchInWorker } from '../../workers/normalizeClient';
 import { AnimationStudioModal } from './AnimationStudioModal';
@@ -266,6 +277,7 @@ export function SpriteStudio() {
   const [chainNotice, setChainNotice] = useState<string | null>(null);
   const [autoPolishEnabled, setAutoPolishEnabled] = useState(false);
   const [polishSummary, setPolishSummary] = useState<string | null>(null);
+  const [heroSheets, setHeroSheets] = useState<HeroSheetPack[]>([]);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [providerError, setProviderError] = useState<{
     message: string;
@@ -274,6 +286,25 @@ export function SpriteStudio() {
 
   const generationAbortRef = useRef<AbortController | null>(null);
   const pendingSketchUploadRef = useRef<Promise<SpriteNode | null> | null>(null);
+
+  useEffect(() => {
+    const projectId = activeProject?.id;
+    if (!projectId) {
+      setHeroSheets([]);
+      return;
+    }
+    let cancelled = false;
+    void repository.listHeroSheets(projectId).then((sheets) => {
+      if (!cancelled) {
+        setHeroSheets(sheets);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeProject?.id]);
+
+  const activeHeroSheet = heroSheets.find((s) => s.locked) ?? heroSheets[0] ?? null;
 
   useEffect(() => {
     return () => {
@@ -1002,116 +1033,203 @@ export function SpriteStudio() {
 
       if (isStaleOrAborted()) return;
 
-      const genStart = performance.now();
-      const outputs = await adapter.generate(
-        {
-          config: providerConfig,
-          artBible: activeProject.artBible,
-          sketchRgba: sourceRgba,
-          sketchWidth: targetWidth,
-          sketchHeight: targetHeight,
-          sketchSha256: rootSketchSha,
-          seed,
-          adherence,
-          promptDelta,
-          compiledPrompt: compiled.fullCompiledPrompt,
-          variantCount,
-          ...(sheetMode !== 'single' ? { turnaroundLayout: sheetMode } : {}),
-          goldenReferenceImages,
-          parentNode,
-        },
-        abortController.signal,
-      );
-      const genLatencyMs = Math.max(0, Math.round(performance.now() - genStart));
-      recordCostLedgerEntry({
-        projectId: startedProjectId,
-        task: 'sprite-inpaint',
-        providerId: providerConfig.id,
-        modelId: providerConfig.modelId,
-        estimatedUsd: budgetEst.estimatedUsd,
-        actualUsd: budgetEst.estimatedUsd,
-        latencyMs: genLatencyMs,
-        status: 'completed',
-      });
+      let heroSheetLockCtx: HeroSheetLockContext | undefined;
+      if (activeHeroSheet?.locked) {
+        const refSpecs: Array<{
+          readonly view: 'front' | 'side' | 'back';
+          readonly blobId?: string;
+        }> = [
+          { view: 'front', blobId: activeHeroSheet.turnaround.frontBlobId },
+          { view: 'side', blobId: activeHeroSheet.turnaround.sideBlobId },
+          { view: 'back', blobId: activeHeroSheet.turnaround.backBlobId },
+        ];
+        const refPayloads: HeroSheetReferencePayload[] = [];
+        for (const spec of refSpecs) {
+          if (!spec.blobId) continue;
+          const rec = await repository.getBlob(spec.blobId);
+          if (!rec) continue;
+          refPayloads.push({
+            view: spec.view,
+            mimeType: rec.mimeType || 'image/png',
+            bytes: new Uint8Array(await rec.bytes.arrayBuffer()),
+          });
+        }
+        if (refPayloads.length > 0) {
+          heroSheetLockCtx = {
+            heroSheetId: activeHeroSheet.id,
+            characterSlug: activeHeroSheet.characterSlug,
+            lockedPaletteHex: activeHeroSheet.lockedPaletteHex,
+            references: refPayloads,
+          };
+        }
+      }
 
-      if (isStaleOrAborted()) return;
-
+      const maxAttempts = activeHeroSheet?.locked === true ? 1 + activeHeroSheet.maxAutoRerolls : 1;
       const createdNodes: SpriteNode[] = [];
-      for (const output of outputs) {
-        if (isStaleOrAborted()) {
-          await repository.cleanupOrphanedBlobs();
-          return;
+      let acceptedOutput: ProviderOutput | null = null;
+      let acceptedNode: SpriteNode | null = null;
+      let firstOutputAny: ProviderOutput | null = null;
+      let rerollCount = 0;
+
+      for (let attemptIdx = 1; attemptIdx <= maxAttempts; attemptIdx++) {
+        if (isStaleOrAborted()) return;
+        if (attemptIdx > 1 && !checkAndReserveBudget(budgetEst.estimatedUsd, 'sprite-inpaint')) {
+          setStatusMessage(useAppStore.getState().budgetBanner ?? 'Project budget cap reached.');
+          break;
         }
-        let storedBlob = output.blob;
-        let processedBlobId: string | undefined;
-        if (autoPolishEnabled) {
-          const decoded = await decodePngBytesToRgba(
-            new Uint8Array(await output.blob.arrayBuffer()),
-          );
-          const polished = runAutoPixelPolishPipeline(
-            decoded.rgba,
-            decoded.width,
-            decoded.height,
-            activeProject.artBible.palette,
-          );
-          const pngBytes = encodeRgbaToPngBytes(polished.data, polished.width, polished.height);
-          const polishedRec = await repository.storeBlobDeduplicated(pngBytes, 'image/png');
-          storedBlob = polishedRec.bytes;
-          processedBlobId = polishedRec.id;
-          setPolishSummary(
-            `Palette-Locked · ${polished.detectedScale}x grid · ${polished.strippedPixels} orphan px cleaned`,
-          );
-        }
-        const blobRecord = await repository.storeBlob(storedBlob, 'image/png');
-        const childNode: SpriteNode = {
-          id: globalThis.crypto.randomUUID(),
-          projectId: startedProjectId,
-          parentId: parentNode.id,
-          kind: 'generation',
-          imageBlobId: blobRecord.id,
-          ...(processedBlobId ? { processedBlobId } : {}),
-          sketchSha256: rootSketchSha,
-          ...(sheetMode !== 'single'
-            ? {
-                turnaroundMeta: {
-                  isTurnaroundSheet: true,
-                  turnaroundLayout: sheetMode,
-                },
-              }
-            : {}),
-          generationMeta: {
-            providerId: providerConfig.id,
-            modelId: providerConfig.modelId,
-            seed: output.seed,
+
+        const attemptSeed = seed + (attemptIdx - 1) * 97;
+        const genStart = performance.now();
+        const outputs = await adapter.generate(
+          {
+            config: providerConfig,
+            artBible: activeProject.artBible,
+            sketchRgba: sourceRgba,
+            sketchWidth: targetWidth,
+            sketchHeight: targetHeight,
+            sketchSha256: rootSketchSha,
+            seed: attemptSeed,
             adherence,
             promptDelta,
             compiledPrompt: compiled.fullCompiledPrompt,
-            createdAt: new Date(Date.now() + output.variantIndex).toISOString(),
-            ...(output.interactionId ? { interactionId: output.interactionId } : {}),
-            ...(output.parentInteractionId
-              ? { parentInteractionId: output.parentInteractionId }
-              : {}),
-            ...(output.interactionExpiresAt
-              ? { interactionExpiresAt: output.interactionExpiresAt }
-              : {}),
-            ...(output.usedStatefulChain !== undefined
-              ? { usedStatefulChain: output.usedStatefulChain }
-              : {}),
+            variantCount,
+            ...(sheetMode !== 'single' ? { turnaroundLayout: sheetMode } : {}),
+            goldenReferenceImages,
+            ...(heroSheetLockCtx ? { heroSheet: heroSheetLockCtx } : {}),
+            parentNode,
           },
-        };
-        if (isStaleOrAborted()) {
-          await repository.cleanupOrphanedBlobs();
-          return;
+          abortController.signal,
+        );
+        const genLatencyMs = Math.max(0, Math.round(performance.now() - genStart));
+        recordCostLedgerEntry({
+          projectId: startedProjectId,
+          task: 'sprite-inpaint',
+          providerId: providerConfig.id,
+          modelId: providerConfig.modelId,
+          estimatedUsd: budgetEst.estimatedUsd,
+          actualUsd: budgetEst.estimatedUsd,
+          latencyMs: genLatencyMs,
+          status: 'completed',
+        });
+
+        if (isStaleOrAborted()) return;
+
+        let anyPassedThisAttempt = !activeHeroSheet?.locked;
+        for (const output of outputs) {
+          if (!firstOutputAny) firstOutputAny = output;
+          if (isStaleOrAborted()) {
+            await repository.cleanupOrphanedBlobs();
+            return;
+          }
+
+          const evalScore = activeHeroSheet?.locked
+            ? consistencyScore(
+                { width: output.width, height: output.height, data: output.rgba },
+                activeHeroSheet,
+              )
+            : null;
+          if (evalScore?.passed) {
+            anyPassedThisAttempt = true;
+          }
+
+          let storedBlob = output.blob;
+          let processedBlobId: string | undefined;
+          if (autoPolishEnabled) {
+            const decoded = await decodePngBytesToRgba(
+              new Uint8Array(await output.blob.arrayBuffer()),
+            );
+            const polished = runAutoPixelPolishPipeline(
+              decoded.rgba,
+              decoded.width,
+              decoded.height,
+              activeProject.artBible.palette,
+            );
+            const pngBytes = encodeRgbaToPngBytes(polished.data, polished.width, polished.height);
+            const polishedRec = await repository.storeBlobDeduplicated(pngBytes, 'image/png');
+            storedBlob = polishedRec.bytes;
+            processedBlobId = polishedRec.id;
+            setPolishSummary(
+              `Palette-Locked · ${polished.detectedScale}x grid · ${polished.strippedPixels} orphan px cleaned`,
+            );
+          }
+          const blobRecord = await repository.storeBlob(storedBlob, 'image/png');
+          const childNode: SpriteNode = {
+            id: globalThis.crypto.randomUUID(),
+            projectId: startedProjectId,
+            parentId: parentNode.id,
+            kind: 'generation',
+            imageBlobId: blobRecord.id,
+            ...(processedBlobId ? { processedBlobId } : {}),
+            sketchSha256: rootSketchSha,
+            ...(sheetMode !== 'single'
+              ? {
+                  turnaroundMeta: {
+                    isTurnaroundSheet: true,
+                    turnaroundLayout: sheetMode,
+                  },
+                }
+              : {}),
+            ...(evalScore
+              ? {
+                  consistencyMeta: {
+                    heroSheetId: activeHeroSheet!.id,
+                    score: evalScore.score,
+                    paletteScore: evalScore.paletteScore,
+                    silhouetteIoU: evalScore.silhouetteIoU,
+                    embeddingSimilarity: evalScore.embeddingSimilarity,
+                    threshold: evalScore.threshold,
+                    passed: evalScore.passed,
+                    rejected: !evalScore.passed,
+                    attemptIndex: attemptIdx,
+                  },
+                }
+              : {}),
+            generationMeta: {
+              providerId: providerConfig.id,
+              modelId: providerConfig.modelId,
+              seed: output.seed,
+              adherence,
+              promptDelta,
+              compiledPrompt: compiled.fullCompiledPrompt,
+              createdAt: new Date(
+                Date.now() + (attemptIdx - 1) * 10 + output.variantIndex,
+              ).toISOString(),
+              ...(output.interactionId ? { interactionId: output.interactionId } : {}),
+              ...(output.parentInteractionId
+                ? { parentInteractionId: output.parentInteractionId }
+                : {}),
+              ...(output.interactionExpiresAt
+                ? { interactionExpiresAt: output.interactionExpiresAt }
+                : {}),
+              ...(output.usedStatefulChain !== undefined
+                ? { usedStatefulChain: output.usedStatefulChain }
+                : {}),
+            },
+          };
+          if (isStaleOrAborted()) {
+            await repository.cleanupOrphanedBlobs();
+            return;
+          }
+          workingNodes = appendChildNode(workingNodes, childNode);
+          await repository.saveSpriteNode(childNode);
+          createdNodes.push(childNode);
+
+          if (!acceptedNode || evalScore?.passed) {
+            acceptedNode = childNode;
+            acceptedOutput = output;
+          }
         }
-        workingNodes = appendChildNode(workingNodes, childNode);
-        await repository.saveSpriteNode(childNode);
-        createdNodes.push(childNode);
+
+        if (anyPassedThisAttempt) {
+          break;
+        }
+        rerollCount++;
       }
 
       if (isStaleOrAborted()) return;
 
-      const firstOutput = outputs[0];
-      const firstNode = createdNodes[0];
+      const firstOutput = acceptedOutput ?? firstOutputAny;
+      const firstNode = acceptedNode ?? createdNodes[0];
       if (firstOutput && firstNode) {
         lastLoadedNodeIdRef.current = firstNode.id;
         let displayRgba: Uint8ClampedArray;
@@ -1153,7 +1271,11 @@ export function SpriteStudio() {
       }
 
       await refreshSpriteNodes(startedProjectId);
-      setStatusMessage(`Generated ${createdNodes.length} variant(s) under ${parentNode.kind}.`);
+      setStatusMessage(
+        rerollCount > 0
+          ? `Generated ${createdNodes.length} variant(s) (${rerollCount} consistency auto-reroll(s)).`
+          : `Generated ${createdNodes.length} variant(s) under ${parentNode.kind}.`,
+      );
     } catch (error) {
       if (
         abortController.signal.aborted ||
@@ -1180,6 +1302,72 @@ export function SpriteStudio() {
         setIsGenerating(false);
       }
     }
+  };
+
+  const handleLockHeroSheet = async () => {
+    if (!activeProject || !activeViewportNode) return;
+    const blobRec = await repository.getBlob(
+      activeViewportNode.processedBlobId ?? activeViewportNode.imageBlobId,
+    );
+    if (!blobRec) return;
+    const rawBytes = new Uint8Array(await blobRec.bytes.arrayBuffer());
+    const decoded = await decodePngBytesToRgba(rawBytes);
+    const views = synthesizeTurnaroundViews({
+      width: decoded.width,
+      height: decoded.height,
+      data: decoded.rgba,
+    });
+    const frontRec = await repository.storeBlobDeduplicated(
+      encodeRgbaToPngBytes(views.front.data, views.front.width, views.front.height),
+      'image/png',
+    );
+    const sideRec = await repository.storeBlobDeduplicated(
+      encodeRgbaToPngBytes(views.side.data, views.side.width, views.side.height),
+      'image/png',
+    );
+    const backRec = await repository.storeBlobDeduplicated(
+      encodeRgbaToPngBytes(views.back.data, views.back.width, views.back.height),
+      'image/png',
+    );
+    const slug =
+      activeProject.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '') || 'hero';
+    const sheet = buildHeroSheetRecordFromRgba({
+      id: activeHeroSheet?.id,
+      projectId: activeProject.id,
+      characterSlug: slug,
+      displayName: activeProject.name,
+      sprite: views.front,
+      turnaround: {
+        frontBlobId: frontRec.id,
+        sideBlobId: sideRec.id,
+        backBlobId: backRec.id,
+      },
+      artBiblePaletteHex: activeProject.artBible.palette,
+      consistencyThreshold: activeHeroSheet?.consistencyThreshold,
+    });
+    const saved = await repository.saveHeroSheet(sheet);
+    setHeroSheets([saved, ...heroSheets.filter((h) => h.id !== saved.id)]);
+    setStatusMessage('Locked Hero Sheet turnaround (front/side/back) & palette.');
+  };
+
+  const handleUnlockHeroSheet = async () => {
+    if (!activeHeroSheet) return;
+    await repository.deleteHeroSheet(activeHeroSheet.id);
+    setHeroSheets((prev) => prev.filter((h) => h.id !== activeHeroSheet.id));
+    setStatusMessage('Unlocked Hero Sheet reference.');
+  };
+
+  const handleChangeConsistencyThreshold = async (threshold: number) => {
+    if (!activeHeroSheet) return;
+    const updated = await repository.saveHeroSheet({
+      ...activeHeroSheet,
+      consistencyThreshold: threshold,
+      updatedAt: new Date().toISOString(),
+    });
+    setHeroSheets((prev) => prev.map((h) => (h.id === updated.id ? updated : h)));
   };
 
   const handleInpaint = async () => {
@@ -2154,6 +2342,11 @@ export function SpriteStudio() {
           autoPolishEnabled={autoPolishEnabled}
           onToggleAutoPolish={(enabled) => void handleToggleAutoPolish(enabled)}
           polishSummary={polishSummary}
+          activeHeroSheet={activeHeroSheet}
+          canLockHeroSheet={Boolean(activeViewportNode)}
+          onLockHeroSheet={() => void handleLockHeroSheet()}
+          onUnlockHeroSheet={() => void handleUnlockHeroSheet()}
+          onChangeConsistencyThreshold={(t) => void handleChangeConsistencyThreshold(t)}
         />
       </div>
 

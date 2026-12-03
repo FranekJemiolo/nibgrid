@@ -322,6 +322,17 @@ export class ComfyUiProvider implements ProviderAdapter {
         );
       }
 
+      const uploadedHeroRefs: string[] = [];
+      for (const heroRef of (request.heroSheet?.references ?? []).slice(0, 3)) {
+        const uploadedName = await this.uploadPng(
+          baseUrl,
+          heroRef.bytes,
+          `nibgrid_hero_${heroRef.view}_${Date.now()}.png`,
+          signal,
+        );
+        uploadedHeroRefs.push(uploadedName);
+      }
+
       const outputs: ProviderOutput[] = [];
       for (let i = 0; i < count; i++) {
         const variantSeed = request.seed + i;
@@ -334,6 +345,7 @@ export class ComfyUiProvider implements ProviderAdapter {
           adherence: request.adherence,
           sketchFilename: uploadedSketch,
           maskFilename: uploadedMask,
+          ...(uploadedHeroRefs.length > 0 ? { heroReferenceFilenames: uploadedHeroRefs } : {}),
         });
 
         const promptId = await this.queueWorkflow(baseUrl, clientId, injected.prompt, signal);

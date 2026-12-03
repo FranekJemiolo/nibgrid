@@ -160,6 +160,7 @@ export async function deleteTurnaroundDirectionGroup(
       database.vaultItems,
       database.agentCheckpoints,
       database.worldGraphs,
+      database.heroSheets,
     ],
     async () => {
       const allNodes = await database.spriteNodes.toArray();

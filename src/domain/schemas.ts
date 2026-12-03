@@ -756,6 +756,19 @@ export const SpriteLightingBakeSchema = z.object({
 });
 export type SpriteLightingBake = z.infer<typeof SpriteLightingBakeSchema>;
 
+export const ConsistencyCheckMetaSchema = z.object({
+  heroSheetId: z.string().min(1),
+  score: z.number().min(0).max(1),
+  paletteScore: z.number().min(0).max(1),
+  silhouetteIoU: z.number().min(0).max(1),
+  embeddingSimilarity: z.number().min(0).max(1),
+  threshold: z.number().min(0).max(1),
+  passed: z.boolean(),
+  rejected: z.boolean(),
+  attemptIndex: z.number().int().min(1),
+});
+export type ConsistencyCheckMeta = z.infer<typeof ConsistencyCheckMetaSchema>;
+
 export const SpriteNodeSchema = z.object({
   id: z.string().min(1),
   projectId: z.string().min(1),
@@ -785,6 +798,7 @@ export const SpriteNodeSchema = z.object({
   collisionShapes: z.array(CollisionLayerShapeSchema).optional(),
   recipeArtBibleHash: z.string().min(1).optional(),
   turnaroundMeta: TurnaroundMetaSchema.optional(),
+  consistencyMeta: ConsistencyCheckMetaSchema.optional(),
   sketchSha256: z.string().regex(/^[0-9a-f]{64}$/, 'sketchSha256 must be a 64-char hex SHA-256'),
   generationMeta: GenerationMetaSchema,
 });

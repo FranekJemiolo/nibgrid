@@ -117,6 +117,13 @@ export function DagTreeDock({
                 data-parent-id={node.parentId ?? 'root'}
                 data-direction={node.turnaroundMeta?.cardinalDirection}
                 data-direction-group={node.turnaroundMeta?.directionGroupId}
+                data-consistency-status={
+                  node.consistencyMeta
+                    ? node.consistencyMeta.rejected
+                      ? 'rejected'
+                      : 'passed'
+                    : undefined
+                }
                 style={{ marginLeft: `${depth * 24}px` }}
                 className={`flex items-center justify-between gap-3 rounded-lg border px-2.5 py-1.5 transition-colors ${
                   isActive
@@ -168,6 +175,23 @@ export function DagTreeDock({
                           className="rounded border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-200 uppercase"
                         >
                           {node.turnaroundMeta.cardinalDirection}
+                        </span>
+                      )}
+                      {node.consistencyMeta && (
+                        <span
+                          data-testid={
+                            node.consistencyMeta.rejected
+                              ? `dag-rejected-badge-${node.id}`
+                              : `dag-consistent-badge-${node.id}`
+                          }
+                          className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+                            node.consistencyMeta.rejected
+                              ? 'border-rose-500/45 bg-rose-500/15 text-rose-200'
+                              : 'border-emerald-500/45 bg-emerald-500/15 text-emerald-200'
+                          }`}
+                        >
+                          {node.consistencyMeta.rejected ? 'Rejected' : 'On-Model'} ·{' '}
+                          {Math.round(node.consistencyMeta.score * 100)}%
                         </span>
                       )}
                       {isForkParent && (

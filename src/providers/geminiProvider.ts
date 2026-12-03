@@ -89,9 +89,13 @@ export function buildGeminiGeneratePayload(
     request.sketchWidth,
     request.sketchHeight,
   );
+  const heroSuffix =
+    request.heroSheet && request.heroSheet.references.length > 0
+      ? `\nHERO IDENTITY LOCK ("${request.heroSheet.characterSlug}"): Preserve character proportions, silhouette, and locked palette (${request.heroSheet.lockedPaletteHex.slice(0, 8).join(', ')}) from the attached Hero Sheet turnaround reference images (${request.heroSheet.references.map((r) => r.view).join(', ')}).`
+      : '';
   const parts: GeminiRequestPart[] = [
     {
-      text: `${request.compiledPrompt}\nUse the first image as the structural sprite sketch and any subsequent images as Golden Style References.`,
+      text: `${request.compiledPrompt}\nUse the first image as the structural sprite sketch and any subsequent images as Golden Style References.${heroSuffix}`,
     },
     {
       inlineData: {
@@ -107,6 +111,15 @@ export function buildGeminiGeneratePayload(
       inlineData: {
         mimeType: ref.mimeType || 'image/png',
         data: uint8ToBase64(ref.bytes),
+      },
+    });
+  }
+
+  for (const heroRef of (request.heroSheet?.references ?? []).slice(0, 3)) {
+    parts.push({
+      inlineData: {
+        mimeType: heroRef.mimeType || 'image/png',
+        data: uint8ToBase64(heroRef.bytes),
       },
     });
   }
@@ -134,9 +147,13 @@ export function buildGeminiInpaintPayload(
   );
   const maskPng = buildBinaryMaskPngBytes(request.mask, request.sketchWidth, request.sketchHeight);
 
+  const heroSuffix =
+    request.heroSheet && request.heroSheet.references.length > 0
+      ? ` Preserve locked Hero Sheet identity ("${request.heroSheet.characterSlug}") and palette (${request.heroSheet.lockedPaletteHex.slice(0, 8).join(', ')}).`
+      : '';
   const parts: GeminiRequestPart[] = [
     {
-      text: `INPAINT REGION LOCK: Modify ONLY the white pixels in the second mask image and preserve all black-masked background/unmasked areas identically. Subject edit: ${request.compiledPrompt}`,
+      text: `INPAINT REGION LOCK: Modify ONLY the white pixels in the second mask image and preserve all black-masked background/unmasked areas identically. Subject edit: ${request.compiledPrompt}${heroSuffix}`,
     },
     {
       inlineData: {
@@ -158,6 +175,15 @@ export function buildGeminiInpaintPayload(
       inlineData: {
         mimeType: ref.mimeType || 'image/png',
         data: uint8ToBase64(ref.bytes),
+      },
+    });
+  }
+
+  for (const heroRef of (request.heroSheet?.references ?? []).slice(0, 3)) {
+    parts.push({
+      inlineData: {
+        mimeType: heroRef.mimeType || 'image/png',
+        data: uint8ToBase64(heroRef.bytes),
       },
     });
   }

@@ -58,6 +58,7 @@ import {
   type ProjectNarrativeBundle,
 } from '../narrative/dialogueSchemas';
 import { GameDesignSpecSchema, type GameDesignSpec } from '../domain/gameDesignSpec';
+import { HeroSheetPackSchema, type HeroSheetPack } from '../domain/heroSheet';
 import {
   createVaultMetaRecord,
   decryptSecretWithKey,
@@ -93,6 +94,7 @@ export class NibgridDatabase extends Dexie {
   narrativeBundles!: Table<ProjectNarrativeBundle, string>;
   gameDesignSpecs!: Table<GameDesignSpec, string>;
   vaultMeta!: Table<VaultMetaRecord, string>;
+  heroSheets!: Table<HeroSheetPack, string>;
 
   constructor(dbName = 'nibgrid-db') {
     super(dbName);
@@ -262,6 +264,26 @@ export class NibgridDatabase extends Dexie {
       narrativeBundles: '&projectId, updatedAt',
       gameDesignSpecs: '&projectId, updatedAt',
       vaultMeta: '&id',
+    });
+    this.version(14).stores({
+      projects: 'id, updatedAt, name',
+      blobs: 'id, sha256, createdAt',
+      spriteNodes: 'id, projectId, parentId, [projectId+createdAt]',
+      providerConfigs: 'id, kind, updatedAt',
+      audioAssets: 'id, projectId, presetId, createdAt',
+      entities: '&id, projectId, slug',
+      syncTargets: '&projectId',
+      vaultItems: '&id, kind, name, createdAt',
+      qaReports: '&projectId, sheetHash',
+      rooms: '&id, projectId, slug',
+      sliceJobs: '&id, projectId, status, updatedAt',
+      agentCheckpoints: '&id, projectId, createdAt',
+      worldGraphs: '&projectId, id, updatedAt',
+      gameDataRegistries: '&projectId, updatedAt',
+      narrativeBundles: '&projectId, updatedAt',
+      gameDesignSpecs: '&projectId, updatedAt',
+      vaultMeta: '&id',
+      heroSheets: '&id, projectId, [projectId+characterSlug], updatedAt',
     });
   }
 }
@@ -464,6 +486,7 @@ export class NibgridRepository {
       this.database.vaultItems,
       this.database.agentCheckpoints,
       this.database.worldGraphs,
+      this.database.heroSheets,
     ];
   }
 
@@ -1549,6 +1572,7 @@ export class NibgridRepository {
         await this.database.gameDataRegistries.delete(projectId);
         await this.database.narrativeBundles.delete(projectId);
         await this.database.gameDesignSpecs.delete(projectId);
+        await this.database.heroSheets.where('projectId').equals(projectId).delete();
         await this.database.syncTargets.delete(projectId);
         await this.database.qaReports.delete(projectId);
         await this.database.projects.delete(projectId);
@@ -1595,6 +1619,39 @@ export class NibgridRepository {
 
   async deleteQaReport(projectId: string): Promise<void> {
     await this.database.qaReports.delete(projectId);
+  }
+
+  async listHeroSheets(projectId: string): Promise<HeroSheetPack[]> {
+    const rows = await this.database.heroSheets.where('projectId').equals(projectId).toArray();
+    return rows
+      .map((row) => HeroSheetPackSchema.parse(row))
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+
+  async getHeroSheet(id: string): Promise<HeroSheetPack | undefined> {
+    const found = await this.database.heroSheets.get(id);
+    return found ? HeroSheetPackSchema.parse(found) : undefined;
+  }
+
+  async saveHeroSheet(sheet: HeroSheetPack): Promise<HeroSheetPack> {
+    const validated = HeroSheetPackSchema.parse(sheet);
+    await this.database.transaction('rw', this.blobGcTables, async () => {
+      await this.database.heroSheets.put(validated);
+      await this.database.projects
+        .where('id')
+        .equals(validated.projectId)
+        .modify({ updatedAt: nowIso() });
+    });
+    return validated;
+  }
+
+  async deleteHeroSheet(id: string): Promise<void> {
+    await this.database.transaction('rw', this.blobGcTables, async () => {
+      const existing = await this.database.heroSheets.get(id);
+      if (!existing) return;
+      await this.database.heroSheets.delete(id);
+      await this.cleanupOrphanedBlobsInTx();
+    });
   }
 
   async cleanupOrphanedBlobs(): Promise<number> {
@@ -1685,6 +1742,20 @@ export async function findOrphanBlobIds(database: NibgridDatabase = db): Promise
   for (const worldGraph of allWorldGraphs) {
     if (worldGraph.minimapBlobId) {
       referencedBlobIds.add(worldGraph.minimapBlobId);
+    }
+  }
+
+  const activeTx = Dexie.currentTransaction;
+  if (!activeTx || activeTx.storeNames.includes('heroSheets')) {
+    const allHeroSheets = await database.heroSheets.toArray();
+    for (const sheet of allHeroSheets) {
+      referencedBlobIds.add(sheet.turnaround.frontBlobId);
+      if (sheet.turnaround.sideBlobId) {
+        referencedBlobIds.add(sheet.turnaround.sideBlobId);
+      }
+      if (sheet.turnaround.backBlobId) {
+        referencedBlobIds.add(sheet.turnaround.backBlobId);
+      }
     }
   }
 

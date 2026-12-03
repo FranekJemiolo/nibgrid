@@ -29,6 +29,19 @@ export interface GoldenReferencePayload {
   bytes: Uint8Array;
 }
 
+export interface HeroSheetReferencePayload {
+  view: 'front' | 'side' | 'back';
+  mimeType: string;
+  bytes: Uint8Array;
+}
+
+export interface HeroSheetLockContext {
+  heroSheetId: string;
+  characterSlug: string;
+  lockedPaletteHex: readonly string[];
+  references: readonly HeroSheetReferencePayload[];
+}
+
 export interface ProviderGenerateRequest {
   config: ProviderConfig;
   artBible: ArtBible;
@@ -43,6 +56,7 @@ export interface ProviderGenerateRequest {
   variantCount: number;
   turnaroundLayout?: TurnaroundLayout;
   goldenReferenceImages?: readonly GoldenReferencePayload[];
+  heroSheet?: HeroSheetLockContext;
   parentNode?: SpriteNode | null;
 }
 

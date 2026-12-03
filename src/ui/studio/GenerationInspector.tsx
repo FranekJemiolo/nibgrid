@@ -2,13 +2,16 @@ import {
   Copy,
   Dices,
   Download,
+  Lock,
   Paintbrush,
   ShieldAlert,
   Sparkles,
+  Unlock,
   Upload,
   Wand2,
   X,
 } from 'lucide-react';
+import type { HeroSheetPack } from '../../domain/heroSheet';
 import { compilePrompt, type PromptSheetLayout } from '../../domain/promptCompiler';
 import type { AdherenceLevel, ArtBible, ProviderConfig, SpriteNode } from '../../domain/schemas';
 import { selectStatefulInteractionChain } from '../../providers/antigravityBridgeProvider';
@@ -47,6 +50,11 @@ interface GenerationInspectorProps {
   autoPolishEnabled?: boolean;
   onToggleAutoPolish?: (enabled: boolean) => void;
   polishSummary?: string | null;
+  activeHeroSheet?: HeroSheetPack | null;
+  canLockHeroSheet?: boolean;
+  onLockHeroSheet?: () => void;
+  onUnlockHeroSheet?: () => void;
+  onChangeConsistencyThreshold?: (threshold: number) => void;
 }
 
 export function GenerationInspector({
@@ -80,6 +88,11 @@ export function GenerationInspector({
   autoPolishEnabled = false,
   onToggleAutoPolish,
   polishSummary,
+  activeHeroSheet = null,
+  canLockHeroSheet = false,
+  onLockHeroSheet,
+  onUnlockHeroSheet,
+  onChangeConsistencyThreshold,
 }: GenerationInspectorProps) {
   const routingTable = useAppStore((s) => s.routingTable);
   const providerAvailability = useAppStore((s) => s.providerAvailability);
@@ -345,6 +358,83 @@ export function GenerationInspector({
           >
             <X className="h-3.5 w-3.5" />
             Cancel Generation
+          </button>
+        )}
+      </div>
+
+      {/* M75: Hero Sheet Identity Lock & Consistency Score */}
+      <div
+        data-testid="hero-sheet-lock-panel"
+        className="space-y-2 rounded-lg border border-cyan-500/30 bg-cyan-950/15 p-3 text-xs"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-cyan-200">
+            <Lock className="h-3.5 w-3.5 text-cyan-400" />
+            Hero Sheet Identity Lock
+          </span>
+          {activeHeroSheet?.locked && (
+            <span
+              data-testid="hero-sheet-locked-badge"
+              className="rounded border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-300"
+            >
+              Locked ({activeHeroSheet.turnaround.sideBlobId ? '3 views' : '1 view'})
+            </span>
+          )}
+        </div>
+
+        {activeHeroSheet?.locked ? (
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-1">
+              {activeHeroSheet.lockedPaletteHex.slice(0, 8).map((hex) => (
+                <span
+                  key={hex}
+                  title={hex}
+                  className="h-3.5 w-3.5 rounded-sm border border-slate-700"
+                  style={{ backgroundColor: hex }}
+                />
+              ))}
+            </div>
+            <label className="flex items-center justify-between gap-2 text-[11px] text-slate-300">
+              <span>Auto-Reroll Threshold</span>
+              <input
+                type="number"
+                min={0.1}
+                max={0.99}
+                step={0.05}
+                data-testid="consistency-threshold-input"
+                value={activeHeroSheet.consistencyThreshold}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  if (Number.isFinite(val) && val >= 0.1 && val <= 0.99) {
+                    onChangeConsistencyThreshold?.(val);
+                  }
+                }}
+                className="w-20 rounded border border-slate-700 bg-slate-950 px-2 py-0.5 font-mono text-[11px] text-slate-100"
+              />
+            </label>
+            {onUnlockHeroSheet && (
+              <button
+                type="button"
+                data-testid="unlock-hero-sheet-btn"
+                disabled={isGenerating}
+                onClick={onUnlockHeroSheet}
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+              >
+                <Unlock className="h-3 w-3" />
+                Unlock Hero Sheet
+              </button>
+            )}
+          </div>
+        ) : (
+          <button
+            type="button"
+            data-testid="lock-hero-sheet-btn"
+            disabled={!canLockHeroSheet || isGenerating || !onLockHeroSheet}
+            onClick={onLockHeroSheet}
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <Lock className="h-3 w-3" />
+            Lock Active Sprite as Hero Sheet
           </button>
         )}
       </div>
