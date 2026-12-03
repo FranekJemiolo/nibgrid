@@ -14,6 +14,9 @@ import { assembleGodotSystemsFiles } from './godotSystemsExporter';
 import { exportGodotBotPlaytesterGd } from './godotBotPlaytesterExporter';
 import { exportNibgridLinkPlugin } from './godotLiveLinkExporter';
 import type { GameDesignSpec } from '../domain/gameDesignSpec';
+import { buildProjectBotPlansJson } from '../processing/playtestBotPlan';
+import type { StoredRoomRecord } from '../processing/roomLayoutCore';
+import { computePlayerJumpEnvelope } from '../processing/sceneReachability';
 import {
   exportComposableEntityTscn,
   exportEntityComponentScripts,
@@ -138,6 +141,7 @@ export interface AssembleGameKitInput {
   readonly viewportHeight?: number;
   readonly isPixelArt?: boolean;
   readonly entities: readonly EntityDefinition[];
+  readonly rooms?: readonly StoredRoomRecord[];
   readonly levelResPath?: string;
   readonly themeResPath?: string;
   readonly minimapResPath?: string;
@@ -215,6 +219,33 @@ export function assembleGodotGameKitFiles(input: AssembleGameKitInput): VirtualS
     relativePath: 'addons/nibgrid_autotest/run_bot.gd',
     content: exportGodotBotPlaytesterGd(),
   });
+
+  const planHero =
+    input.entities.find((ent) => {
+      const slug = sanitizeEntitySlug(ent.slug || ent.displayName);
+      return slug.includes('player') || slug.includes('hero') || slug.includes('cat');
+    }) ?? input.entities[0];
+  const planFeel = planHero?.playtestConfig?.feelProfile;
+  const planSpeed = planFeel?.move_speed ?? planHero?.playtestConfig?.moveSpeedPx ?? 140;
+  const planJump = planFeel?.jump_velocity ?? planHero?.playtestConfig?.jumpVelocityPx ?? -310;
+  const planGrav = planFeel?.gravity_up ?? planHero?.playtestConfig?.gravityPx ?? 980;
+  const planEnv = computePlayerJumpEnvelope({
+    moveSpeedPx: planSpeed,
+    jumpVelocityPx: planJump,
+    gravityPx: planGrav,
+    tileSizePx: input.rooms?.[0]?.blueprint.tileSizePx ?? 32,
+    hasDoubleJump: Boolean(
+      input.gameDesignSpec?.abilities.some((a) => a.enabled && a.kind === 'double-jump'),
+    ),
+    hasDash: Boolean(input.gameDesignSpec?.abilities.some((a) => a.enabled && a.kind === 'dash')),
+    ...(planFeel ? { feelProfile: planFeel } : {}),
+  });
+  if (input.rooms && input.rooms.length > 0) {
+    files.push({
+      relativePath: 'addons/nibgrid_autotest/bot_plans.json',
+      content: buildProjectBotPlansJson(input.rooms, planEnv, planSpeed),
+    });
+  }
 
   files.push({
     relativePath: 'main.tscn',

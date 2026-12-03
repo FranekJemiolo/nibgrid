@@ -33,6 +33,7 @@ import type { ShareableRecipe } from '../share/recipeUrlCodec';
 import type { WorldGraph } from '../world/worldGraphCore';
 import type { GameDataRegistry } from '../data/gameDataSchemas';
 import type { ProjectNarrativeBundle } from '../narrative/dialogueSchemas';
+import type { PlaytestReport } from '../processing/playtestTriage';
 
 export type InspectorTab =
   | 'postprocess'
@@ -260,6 +261,7 @@ interface AppState {
   gameDataRegistry: GameDataRegistry | null;
   narrativeBundle: ProjectNarrativeBundle | null;
   focusedRoomId: string | null;
+  importedPlaytestReport: PlaytestReport | null;
   sliceJobs: SliceJobRecord[];
   agentCheckpoints: AgentCheckpoint[];
   syncTarget: GodotSyncTargetRecord | null;
@@ -349,6 +351,7 @@ interface AppState {
   saveRoomRecord: (room: StoredRoomRecord) => Promise<StoredRoomRecord>;
   deleteRoomRecord: (roomId: string, projectId: string) => Promise<void>;
   setFocusedRoomId: (roomId: string | null) => void;
+  setImportedPlaytestReport: (report: PlaytestReport | null) => void;
   refreshWorldGraph: (projectId: string) => Promise<void>;
   saveWorldGraphRecord: (graph: WorldGraph) => Promise<WorldGraph>;
   commitWorldGraphMinimap: (
@@ -424,6 +427,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   gameDataRegistry: null,
   narrativeBundle: null,
   focusedRoomId: null,
+  importedPlaytestReport: null,
   sliceJobs: [],
   agentCheckpoints: [],
   syncTarget: null,
@@ -1154,6 +1158,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   setFocusedRoomId: (roomId) => set({ focusedRoomId: roomId }),
+
+  setImportedPlaytestReport: (report) => set({ importedPlaytestReport: report }),
 
   refreshWorldGraph: async (projectId) => {
     const worldGraph = await repository.getWorldGraph(projectId);

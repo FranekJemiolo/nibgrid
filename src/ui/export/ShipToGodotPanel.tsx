@@ -94,6 +94,7 @@ export function ShipToGodotPanel() {
     narrativeBundle,
     syncTarget,
     navigate,
+    setImportedPlaytestReport,
     refreshSyncTarget,
     refreshSpriteNodes,
     refreshEntities,
@@ -452,6 +453,7 @@ export function ShipToGodotPanel() {
       .text()
       .then((text) => {
         const parsed = PlaytestReportSchema.parse(JSON.parse(text) as unknown);
+        setImportedPlaytestReport(parsed);
         const directives = triagePlaytestReport(parsed);
         setTriageDirectives(directives);
         setStatusNotice(

@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ChangeEvent as ReactChangeEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import {
@@ -19,7 +20,10 @@ import {
   Sparkles,
   Square,
   Trash2,
+  Upload,
   UserPlus,
+  Wrench,
+  AlertTriangle,
 } from 'lucide-react';
 import { OFFLINE_MOCK_PROVIDER_ID, db } from '../../db/database';
 import { normalizeResSubpath, sanitizeEntitySlug } from '../../domain/entitySchema';
@@ -52,6 +56,9 @@ import {
   generateMockRoomBlueprint,
   generateRoomBlueprint,
 } from '../../providers/roomPrototyperAdapter';
+import { repairRoomFromBotFailure } from '../../processing/playtestBotPlan';
+import { PlaytestReportSchema } from '../../processing/playtestTriage';
+import { computePlayerJumpEnvelope } from '../../processing/sceneReachability';
 import { useAppStore } from '../../store/useAppStore';
 import {
   bindGodotDirectory,
@@ -119,6 +126,8 @@ export function RoomPrototyperWorkshop({
     syncTarget,
     focusedRoomId,
     setFocusedRoomId,
+    importedPlaytestReport,
+    setImportedPlaytestReport,
     saveRoomRecord,
     deleteRoomRecord,
     refreshSyncTarget,
@@ -195,11 +204,158 @@ export function RoomPrototyperWorkshop({
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [copiedTscn, setCopiedTscn] = useState(false);
+  const [heatmapFixStatus, setHeatmapFixStatus] = useState<string | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const heatmapInputRef = useRef<HTMLInputElement | null>(null);
   const isPaintingRef = useRef(false);
   const lastPaintedCellRef = useRef<string | null>(null);
   const hasDirtyLocalEditsRef = useRef(false);
+
+  const heroEntity = useMemo(
+    () =>
+      entities.find((ent) => {
+        const lower = ent.slug.toLowerCase();
+        return lower.includes('player') || lower.includes('hero') || lower.includes('cat');
+      }) ??
+      entities[0] ??
+      null,
+    [entities],
+  );
+
+  const roomEnvelope = useMemo(
+    () =>
+      computePlayerJumpEnvelope({
+        moveSpeedPx:
+          heroEntity?.playtestConfig?.feelProfile?.move_speed ??
+          heroEntity?.playtestConfig?.moveSpeedPx ??
+          140,
+        jumpVelocityPx:
+          heroEntity?.playtestConfig?.feelProfile?.jump_velocity ??
+          heroEntity?.playtestConfig?.jumpVelocityPx ??
+          -310,
+        gravityPx:
+          heroEntity?.playtestConfig?.feelProfile?.gravity_up ??
+          heroEntity?.playtestConfig?.gravityPx ??
+          980,
+        tileSizePx: blueprint.tileSizePx,
+        hasDoubleJump: true,
+      }),
+    [heroEntity, blueprint.tileSizePx],
+  );
+
+  const activeRoomRun = useMemo(() => {
+    if (!importedPlaytestReport) return null;
+    const targetSlug = sanitizeRoomSlug(blueprint.slug);
+    return (
+      importedPlaytestReport.roomRuns.find((r) => sanitizeRoomSlug(r.roomSlug) === targetSlug) ??
+      null
+    );
+  }, [importedPlaytestReport, blueprint.slug]);
+
+  const heatmapCells = useMemo(() => {
+    if (!activeRoomRun) return [];
+    const byKey = new Map<
+      string,
+      { cellX: number; cellY: number; visits: number; deaths: number; stuckCount: number }
+    >();
+    for (const c of activeRoomRun.heatmap) {
+      const k = `${c.cellX},${c.cellY}`;
+      const existing = byKey.get(k);
+      byKey.set(k, {
+        cellX: c.cellX,
+        cellY: c.cellY,
+        visits: (existing?.visits ?? 0) + c.visits,
+        deaths: (existing?.deaths ?? 0) + c.deaths,
+        stuckCount: (existing?.stuckCount ?? 0) + c.stuckCount,
+      });
+    }
+    for (const s of activeRoomRun.stuckCoords) {
+      const k = `${s.cellX},${s.cellY}`;
+      const existing = byKey.get(k);
+      byKey.set(k, {
+        cellX: s.cellX,
+        cellY: s.cellY,
+        visits: existing?.visits ?? 1,
+        deaths: existing?.deaths ?? 0,
+        stuckCount: Math.max(1, existing?.stuckCount ?? 1),
+      });
+    }
+    return [...byKey.values()];
+  }, [activeRoomRun]);
+
+  const handleImportPlaytestReportFile = (e: ReactChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    void file
+      .text()
+      .then((text) => {
+        const parsed = PlaytestReportSchema.parse(JSON.parse(text) as unknown);
+        setImportedPlaytestReport(parsed);
+        setHeatmapFixStatus(null);
+        setErrorMessage(null);
+        const failingRun =
+          parsed.roomRuns.find((r) => r.unbeatable || r.stuckCoords.length > 0) ??
+          parsed.roomRuns[0];
+        if (failingRun) {
+          const targetSlug = sanitizeRoomSlug(failingRun.roomSlug);
+          const match = rooms.find((room) => sanitizeRoomSlug(room.slug) === targetSlug);
+          if (match && match.id !== activeRoomId) {
+            hasDirtyLocalEditsRef.current = false;
+            setActiveRoomId(match.id);
+            setBlueprint(match.blueprint);
+            setTileSetNodeId(match.tileSetNodeId);
+            setTileSetMode(match.tileSetMode);
+            setParallaxNodeId(match.parallaxNodeId);
+          }
+        }
+        const completed = parsed.rooms_completed ?? parsed.roomsChecked;
+        const total = parsed.rooms_total ?? Math.max(parsed.roomsChecked, parsed.roomRuns.length);
+        setStatusNotice(`Loaded Godot playtest heatmap (${completed}/${total} rooms completed).`);
+      })
+      .catch((err) => {
+        setErrorMessage(err instanceof Error ? err.message : 'Invalid playtest_report.json file.');
+      });
+  };
+
+  const handleFixHeatmapGap = async () => {
+    if (!activeRoomRun) return;
+    const repaired = repairRoomFromBotFailure(blueprint, activeRoomRun.stuckCoords, roomEnvelope);
+    const cleanBp = sanitizeRoomPlacements(repaired.blueprint);
+    hasDirtyLocalEditsRef.current = true;
+    setBlueprint(cleanBp);
+    await saveRoomRecord({
+      id: activeRoomId,
+      projectId: project.id,
+      slug: cleanBp.slug,
+      tileSetNodeId,
+      tileSetMode,
+      parallaxNodeId,
+      blueprint: cleanBp,
+      updatedAt: Date.now(),
+    });
+    hasDirtyLocalEditsRef.current = false;
+    if (importedPlaytestReport) {
+      const targetSlug = sanitizeRoomSlug(cleanBp.slug);
+      setImportedPlaytestReport({
+        ...importedPlaytestReport,
+        roomRuns: importedPlaytestReport.roomRuns.map((r) =>
+          sanitizeRoomSlug(r.roomSlug) === targetSlug
+            ? {
+                ...r,
+                unbeatable: false,
+                stuckCoords: [],
+                completed: true,
+              }
+            : r,
+        ),
+      });
+    }
+    setHeatmapFixStatus(
+      `Inserted ${repaired.insertedPlatforms.length} bridge platform(s) at flagged gap in ${cleanBp.displayName}.`,
+    );
+  };
 
   // Focus a flagged room when jumping from M45 World Map Softlock Audit
   useEffect(() => {
@@ -1091,19 +1247,61 @@ export function RoomPrototyperWorkshop({
         </div>
 
         <div className="flex flex-1 items-center justify-center overflow-auto p-4">
-          <canvas
-            ref={canvasRef}
-            data-testid="room-editor-canvas"
-            onPointerDown={handleCanvasPointerDown}
-            onPointerMove={handleCanvasPointerMove}
-            onPointerUp={handleCanvasPointerUp}
+          <div
+            className="relative inline-block"
             style={{
               width: `${Math.round(blueprint.cols * CELL_DRAW_PX * zoomScale)}px`,
               height: `${Math.round(blueprint.rows * CELL_DRAW_PX * zoomScale)}px`,
-              imageRendering: artMode === 'pixel-art' ? 'pixelated' : 'auto',
             }}
-            className="cursor-crosshair rounded border border-slate-700 shadow-xl"
-          />
+          >
+            <canvas
+              ref={canvasRef}
+              data-testid="room-editor-canvas"
+              onPointerDown={handleCanvasPointerDown}
+              onPointerMove={handleCanvasPointerMove}
+              onPointerUp={handleCanvasPointerUp}
+              style={{
+                width: `${Math.round(blueprint.cols * CELL_DRAW_PX * zoomScale)}px`,
+                height: `${Math.round(blueprint.rows * CELL_DRAW_PX * zoomScale)}px`,
+                imageRendering: artMode === 'pixel-art' ? 'pixelated' : 'auto',
+              }}
+              className="cursor-crosshair rounded border border-slate-700 shadow-xl"
+            />
+            {activeRoomRun && heatmapCells.length > 0 && (
+              <div
+                data-testid="room-heatmap-overlay"
+                className="pointer-events-none absolute inset-0"
+              >
+                {heatmapCells.map((cell) => {
+                  const cellPx = CELL_DRAW_PX * zoomScale;
+                  const toneClass =
+                    cell.stuckCount > 0
+                      ? 'border border-rose-300/90 bg-rose-500/45'
+                      : cell.deaths > 0
+                        ? 'border border-amber-300/80 bg-amber-500/40'
+                        : 'bg-cyan-400/20';
+                  return (
+                    <div
+                      key={`${cell.cellX},${cell.cellY}`}
+                      data-testid="room-heatmap-cell"
+                      data-cell-x={cell.cellX}
+                      data-cell-y={cell.cellY}
+                      data-stuck={cell.stuckCount}
+                      data-deaths={cell.deaths}
+                      title={`Cell (${cell.cellX}, ${cell.cellY}) · visits=${cell.visits} deaths=${cell.deaths} stuck=${cell.stuckCount}`}
+                      className={`absolute ${toneClass}`}
+                      style={{
+                        left: `${Math.round(cell.cellX * cellPx)}px`,
+                        top: `${Math.round(cell.cellY * cellPx)}px`,
+                        width: `${Math.round(cellPx)}px`,
+                        height: `${Math.round(cellPx)}px`,
+                      }}
+                    />
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
 
         <div
@@ -1165,6 +1363,67 @@ export function RoomPrototyperWorkshop({
             {syncNotice}
           </div>
         )}
+
+        <input
+          ref={heatmapInputRef}
+          type="file"
+          accept=".json,application/json"
+          data-testid="room-import-playtest-input"
+          onChange={handleImportPlaytestReportFile}
+          className="hidden"
+        />
+
+        <div className="flex flex-col gap-1.5 rounded border border-slate-700/80 bg-slate-900/70 p-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-slate-200">Bot Playtest Heatmap</span>
+            <button
+              type="button"
+              data-testid="room-import-playtest-btn"
+              onClick={() => heatmapInputRef.current?.click()}
+              className="inline-flex items-center gap-1 rounded border border-slate-600 bg-slate-800 px-2 py-1 text-[10px] font-semibold text-slate-200 hover:bg-slate-700"
+            >
+              <Upload className="h-3 w-3" />
+              Import Playtest Report
+            </button>
+          </div>
+          {activeRoomRun && (activeRoomRun.unbeatable || activeRoomRun.stuckCoords.length > 0) && (
+            <div
+              data-testid="room-heatmap-banner"
+              className="flex flex-col gap-1.5 rounded border border-rose-500/60 bg-rose-950/60 p-2 text-[11px] text-rose-200"
+            >
+              <div className="flex items-start gap-1.5">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" />
+                <div>
+                  <div className="font-semibold">
+                    Unbeatable gap detected in {activeRoomRun.roomSlug}
+                  </div>
+                  <div className="text-[10px] text-rose-300/90">
+                    {activeRoomRun.stuckCoords[0]
+                      ? `Bot stalled at (${activeRoomRun.stuckCoords[0].cellX}, ${activeRoomRun.stuckCoords[0].cellY}): ${activeRoomRun.stuckCoords[0].reason}`
+                      : `Bot failed after ${activeRoomRun.deaths} death(s).`}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                data-testid="room-heatmap-fix-btn"
+                onClick={() => void handleFixHeatmapGap()}
+                className="inline-flex items-center justify-center gap-1 rounded bg-rose-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-rose-500"
+              >
+                <Wrench className="h-3 w-3" />
+                Fix Bridge / Gap
+              </button>
+            </div>
+          )}
+          {heatmapFixStatus && (
+            <div
+              data-testid="room-heatmap-fix-status"
+              className="rounded border border-emerald-500/50 bg-emerald-950/60 p-2 text-[11px] text-emerald-200"
+            >
+              {heatmapFixStatus}
+            </div>
+          )}
+        </div>
 
         <div className="flex flex-col gap-1.5">
           <button

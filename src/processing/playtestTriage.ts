@@ -11,26 +11,62 @@ import {
   type RoomReachabilityReport,
 } from './sceneReachability';
 
+export const BotStuckCoordSchema = z.object({
+  cellX: z.number().int().nonnegative(),
+  cellY: z.number().int().nonnegative(),
+  reason: z.string().min(1).default('Nav stall'),
+});
+export type BotStuckCoord = z.infer<typeof BotStuckCoordSchema>;
+
+export const BotHeatmapCellSchema = z.object({
+  cellX: z.number().int().nonnegative(),
+  cellY: z.number().int().nonnegative(),
+  visits: z.number().int().nonnegative().default(0),
+  deaths: z.number().int().nonnegative().default(0),
+  stuckCount: z.number().int().nonnegative().default(0),
+});
+export type BotHeatmapCell = z.infer<typeof BotHeatmapCellSchema>;
+
+export const BotRoomRunSchema = z.object({
+  roomSlug: z.string().min(1),
+  completed: z.boolean(),
+  unbeatable: z.boolean().default(false),
+  usedAiFallback: z.boolean().default(false),
+  timeSec: z.number().nonnegative().default(0),
+  deaths: z.number().int().nonnegative().default(0),
+  stuckCoords: z.array(BotStuckCoordSchema).default([]),
+  heatmap: z.array(BotHeatmapCellSchema).default([]),
+  failureScreenshotResPath: z.string().optional(),
+});
+export type BotRoomRun = z.infer<typeof BotRoomRunSchema>;
+
 export const PlaytestReportSchema = z.object({
   ok: z.boolean(),
   engineVersion: z.string().default('4.3'),
   scriptsVerified: z.number().int().nonnegative().default(0),
   roomsChecked: z.number().int().nonnegative().default(0),
   entitiesChecked: z.number().int().nonnegative().default(0),
+  rooms_total: z.number().int().nonnegative().optional(),
+  rooms_completed: z.number().int().nonnegative().optional(),
   saveLoadVerified: z.boolean().default(false),
   abilitiesVerified: z.boolean().default(false),
   musicVerified: z.boolean().default(false),
   cutsceneVerified: z.boolean().default(false),
   inventoryVerified: z.boolean().default(false),
+  playerAnimationsVerified: z.boolean().optional(),
+  playerAnimationCount: z.number().int().nonnegative().optional(),
   feelPreset: z.string().optional(),
   measuredJumpApexPx: z.number().nonnegative().optional(),
   expectedJumpApexPx: z.number().nonnegative().optional(),
   jumpApexDeltaPx: z.number().nonnegative().optional(),
+  audio_events: z.array(z.string()).default([]),
+  roomRuns: z.array(BotRoomRunSchema).default([]),
   runtimeErrors: z.array(z.string()).default([]),
   stuckEvents: z.array(z.string()).default([]),
   warnings: z.array(z.string()).default([]),
 });
 export type PlaytestReport = z.infer<typeof PlaytestReportSchema>;
+export type PlaytestReportInput = z.input<typeof PlaytestReportSchema>;
 
 export const PlaytestTriageDirectiveSchema = z.object({
   id: z.string().min(1),
@@ -67,7 +103,7 @@ export interface LocalPlaytestAuditSummary {
  * Converts a raw Godot headless `playtest_report.json` into prioritized self-healing directives.
  */
 export function triagePlaytestReport(
-  rawReport: PlaytestReport,
+  rawReport: PlaytestReportInput,
 ): readonly PlaytestTriageDirective[] {
   const report = PlaytestReportSchema.parse(rawReport);
   const directives: PlaytestTriageDirective[] = [];
@@ -107,6 +143,23 @@ export function triagePlaytestReport(
       autoFixable: true,
       recommendedAction: 'Run M67 Auto-Repair Unreachable Gaps to insert stepping platforms.',
     });
+  });
+
+  report.roomRuns.forEach((run) => {
+    if (run.unbeatable || run.stuckCoords.length > 0) {
+      const coordText = run.stuckCoords
+        .map((c) => `(${c.cellX}, ${c.cellY}): ${c.reason}`)
+        .join('; ');
+      directives.push({
+        id: `bot_unbeatable_${run.roomSlug}`,
+        severity: 'error',
+        category: 'stuck',
+        title: `Room "${run.roomSlug}" Unbeatable by Playtest Bot`,
+        details: coordText || 'Bot stalled before reaching room objective.',
+        autoFixable: true,
+        recommendedAction: 'Open Room Builder to inspect the heatmap overlay and click "Fix".',
+      });
+    }
   });
 
   report.warnings.forEach((w, idx) => {

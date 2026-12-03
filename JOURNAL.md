@@ -1157,3 +1157,28 @@
 
 
 
+---
+
+## Milestone 82 (2026-12-03): Input-Driven Playtest Bot & Room Heatmap Auto-Fix
+
+### Architectural Decisions & Trade-Offs
+
+- **Scripted `bot_plans.json` Solver, Chasm Negative Fixture & Auto-Repair (`src/processing/playtestBotPlan.ts`, `src/export/godotPluginExporter.ts`, `src/sync/fsaaSyncEngine.ts`, `scripts/export-demo-godot.ts`):** Generates deterministic per-room `RoomBotPlan` definitions (`addons/nibgrid_autotest/bot_plans.json`) encoding floor geometry, `OneWayPlatforms`, hazards, spawn/goal coordinates, and timed `Input.action_press` steps (`move_right`, `move_left`, `jump`, `attack`). Added `breakBridgeInRoomBlueprint()` (wired via `npm run export:demo-godot -- <dir> --break-bridge`, emitting `broken_bridge_meta.json`) to carve an uncrossable chasm for negative testing, and `repairRoomFromBotFailure()` to bridge flagged chasms or tall ledges with `auto_bridge_*` one-way platforms.
+- **60 Hz Input Replay, AI Fallback, Audio Telemetry & Heatmap Runner (`src/export/godotBotPlaytesterExporter.ts`, `src/processing/playtestTriage.ts`, `.github/workflows/ci.yml`):** Upgraded `addons/nibgrid_autotest/run_bot.gd` to parse `bot_plans.json`, read live `OneWayPlatforms` collision boxes from each room `.tscn`, inject `Input.action_press`/`Input.action_release` steps with double-jump physics (`double_jumps_left = 1` at `vy >= -60.0`) and goal-seeking AI fallback across all project rooms, log per-cell `heatmap` (`visits`, `deaths`, `stuckCount`), `stuckCoords`, `audio_events`, and `res://autotest_fail_<roomSlug>.png` failure screenshots, and report `rooms_completed` / `rooms_total` in `playtest_report.json`. Updated `godot-headless-smoke` in `.github/workflows/ci.yml` to assert `rooms_completed === rooms_total` (`>= 3`) on the valid demo export and `ok: false` + `unbeatable: true` + `stuckCoords` within 1 tile of `gapStartX` on the `--break-bridge` negative fixture.
+- **Studio Heatmap Overlay & 1-Click Fix (`src/store/useAppStore.ts`, `src/ui/export/ShipToGodotPanel.tsx`, `src/ui/inspector/RoomPrototyperWorkshop.tsx`):** Added `importedPlaytestReport` store state, `room-import-playtest-input` JSON upload, color-coded `room-heatmap-overlay` cells aligned over `room-editor-canvas`, `room-heatmap-banner` unbeatable diagnostics, and 1-click `"Fix Bridge / Gap"` (`room-heatmap-fix-btn`) saving repaired `OneWayPlatforms` (`AutoBridge*`) into the active room.
+
+### Verification Results
+
+- `grep -rn "?key=" src packages --include="*.ts" --include="*.tsx"`: `0` matches.
+- `npm run format:check`: passed.
+- `npm run typecheck`: passed (`tsc --noEmit`, 0 errors).
+- `npm run lint`: passed (`eslint .`, 0 errors).
+- `npm run verify:parity`: passed (`verify-parity` `ok: true`, `tabCount: 21`, `studioToolCount: 13`, `mcpToolCount: 14`; `verify-routing` `ok: true`, `scannedFiles: 270`, `violations: []`).
+- `npm run test:unit`: passed (`113` test files, `393/393` tests passed, including `tests/unit/m82-playtest-bot.test.ts`).
+- `python3 -m unittest tests/unit/test_nibgrid_bridge.py -v`: passed (`6/6` tests).
+- `npm run test:e2e`: passed (`90/90` Chromium Playwright tests passed, including `tests/e2e/m82-playtest-bot-e2e.spec.ts`).
+- `VITE_BASE_PATH=/nibgrid/ npm run build`: passed.
+- `npm run build:ext`: passed.
+- `npm run export:demo-godot -- /tmp/crimson-whisker-godot`: passed (`168` files, `131` checked references, `0` broken references, `addons/nibgrid_autotest/bot_plans.json` emitted).
+- `npm run export:demo-godot -- /tmp/crimson-whisker-broken --break-bridge`: passed (`168` files, `131` checked references, `0` broken references, `broken_bridge_meta.json` emitted with `gapStartX: 8`, `gapEndX: 16`, `gapY: 13`).
+- Godot `4.3-stable` headless positive + negative `--break-bridge` checks queued via GitHub Actions `godot-headless-smoke` on push (note: Godot binary runs on GitHub Actions Linux runners, not locally on macOS).

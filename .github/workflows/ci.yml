@@ -91,10 +91,17 @@ jobs:
           /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64 --headless --path /tmp/crimson-whisker-godot --import --quit
           /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64 --headless --path /tmp/crimson-whisker-godot --quit --check-only
 
-      - name: Run Automated Godot 4 Bot Playtest (M69 / M79 / M81)
+      - name: Run Automated Godot 4 Bot Playtest (M69 / M79 / M81 / M82)
         run: |
           /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64 --headless --path /tmp/crimson-whisker-godot --script res://addons/nibgrid_autotest/run_bot.gd
-          node -e "const fs = require('fs'); const r = JSON.parse(fs.readFileSync('/tmp/crimson-whisker-godot/playtest_report.json', 'utf8')); console.log(JSON.stringify(r, null, 2)); if (!r.ok || r.scriptsVerified < 10 || r.roomsChecked < 1 || !r.saveLoadVerified || !r.playerAnimationsVerified || r.playerAnimationCount < 7 || typeof r.jumpApexDeltaPx !== 'number' || r.jumpApexDeltaPx > 2.0) process.exit(1);"
+          node -e "const fs = require('fs'); const r = JSON.parse(fs.readFileSync('/tmp/crimson-whisker-godot/playtest_report.json', 'utf8')); console.log(JSON.stringify(r, null, 2)); if (!r.ok || r.scriptsVerified < 10 || r.roomsChecked < 1 || r.rooms_completed !== r.rooms_total || r.rooms_total < 3 || !Array.isArray(r.audio_events) || r.audio_events.length < 1 || !r.saveLoadVerified || !r.playerAnimationsVerified || r.playerAnimationCount < 7 || typeof r.jumpApexDeltaPx !== 'number' || r.jumpApexDeltaPx > 2.0) process.exit(1);"
+
+      - name: Run Negative Bridge-Removal Playtest Fixture (M82)
+        run: |
+          npm run export:demo-godot -- /tmp/crimson-whisker-broken --break-bridge
+          /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64 --headless --path /tmp/crimson-whisker-broken --import --quit
+          /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64 --headless --path /tmp/crimson-whisker-broken --script res://addons/nibgrid_autotest/run_bot.gd || true
+          node -e "const fs = require('fs'); const r = JSON.parse(fs.readFileSync('/tmp/crimson-whisker-broken/playtest_report.json', 'utf8')); const m = JSON.parse(fs.readFileSync('/tmp/crimson-whisker-broken/broken_bridge_meta.json', 'utf8')); console.log(JSON.stringify({ meta: m, roomRuns: r.roomRuns }, null, 2)); const run = (r.roomRuns || []).find((x) => x.roomSlug === m.roomSlug); if (r.ok || r.rooms_completed >= r.rooms_total || !run || !run.unbeatable || !run.stuckCoords || run.stuckCoords.length === 0) process.exit(1); const delta = Math.abs(run.stuckCoords[0].cellX - m.gapStartX); console.log('stuck delta from gapStartX:', delta); if (delta > 1) process.exit(1);"
 
   godot-link-smoke:
     runs-on: ubuntu-latest

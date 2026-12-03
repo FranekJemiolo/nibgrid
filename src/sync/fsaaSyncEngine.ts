@@ -991,6 +991,7 @@ export async function collectProjectGodotSyncFiles(
       viewportHeight: Math.max(180, project.artBible.targetHeight * 3),
       isPixelArt,
       entities,
+      rooms: effectiveRooms,
       resolvedEntityAssets,
       managedFiles: currentFiles.map((f) => f.relativePath),
       ...(firstRoomPath && deduped.has(firstRoomPath)
