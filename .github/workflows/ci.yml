@@ -138,4 +138,67 @@ jobs:
         run: |
           node --experimental-strip-types scripts/smoke-godot-link.ts /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64 /tmp/crimson-whisker-godot
 
+  godot-web-export-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Export Crimson Whisker Godot 4 demo
+        run: npm run export:demo-godot -- /tmp/crimson-whisker-godot
+
+      - name: Cache Godot 4.3-stable headless Linux binary
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: /tmp/godot-bin
+          key: godot-4.3-stable-linux-x86_64
+
+      - name: Download Godot 4.3-stable headless binary
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /tmp/godot-bin
+          curl -sSL -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot-bin
+          chmod +x /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64
+
+      - name: Cache Godot 4.3-stable single-threaded Web export template
+        id: godot-web-templates
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/godot/export_templates/4.3.stable
+          key: godot-4.3-stable-web-nothreads-templates-v1
+
+      - name: Download Godot 4.3-stable single-threaded Web export template
+        if: steps.godot-web-templates.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.3.stable"
+          curl -sSL -o /tmp/godot-templates.tpz https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz
+          unzip -q -j /tmp/godot-templates.tpz 'templates/web_nothreads_*.zip' 'templates/version.txt' -d "$HOME/.local/share/godot/export_templates/4.3.stable"
+          rm -f /tmp/godot-templates.tpz
+          ls -la "$HOME/.local/share/godot/export_templates/4.3.stable"
+
+      - name: Import project & export single-threaded Web build (M80)
+        run: |
+          /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64 --headless --path /tmp/crimson-whisker-godot --import --quit
+          node --experimental-strip-types scripts/build-web-preview.ts /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64 /tmp/crimson-whisker-godot /tmp/crimson-whisker-web
+
+      - name: Install Playwright Chromium for Web export smoke
+        run: npx playwright install --with-deps chromium
+
+      - name: Boot Web export in Playwright without COEP & verify frame/input response
+        run: |
+          node --experimental-strip-types scripts/verify-web-export-playwright.ts /tmp/crimson-whisker-web
+
+
 

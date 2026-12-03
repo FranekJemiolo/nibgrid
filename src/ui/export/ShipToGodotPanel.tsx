@@ -61,6 +61,7 @@ import { buildFixItCards } from '../audit/fixItEngine';
 import { GameFeelTuningPanel } from '../entities/GameFeelTuningPanel';
 import { ContextualInspector } from '../layout/ContextualInspector';
 import { GamePipelineRibbon } from '../layout/GamePipelineRibbon';
+import { WebPlayPreviewPanel } from './WebPlayPreviewPanel';
 
 const AUTOSYNC_STORAGE_KEY = 'nibgrid.autoSync';
 const PRESERVE_SCAFFOLDS_STORAGE_KEY = 'nibgrid.preserveUserScaffolds';
@@ -1132,6 +1133,9 @@ export function ShipToGodotPanel() {
               </p>
             )}
           </section>
+
+          {/* M80: In-Studio Single-Threaded Web Play Preview */}
+          <WebPlayPreviewPanel projectName={activeProject?.name ?? 'Nibgrid Game'} />
 
           {/* M69: Automated Playtest & Self-Healing Triage */}
           <div

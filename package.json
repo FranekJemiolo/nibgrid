@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit",
     "verify:parity": "node --experimental-strip-types scripts/verify-parity.ts && node --experimental-strip-types scripts/verify-routing.ts",
     "export:demo-godot": "node scripts/run-export-demo-godot.mjs",
+    "build:web-preview": "node --experimental-strip-types scripts/build-web-preview.ts",
     "test:unit": "vitest run",
     "build:ext": "vite build --config packages/vscode-extension/vite.config.ts && node packages/vscode-extension/scripts/build-vscode-entry.mjs && node --experimental-strip-types packages/vscode-extension/scripts/verify-extension-bundle.ts",
     "smoke:desktop": "node --experimental-strip-types desktop/scripts/smoke-desktop-bundle.ts",

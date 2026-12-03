@@ -1107,3 +1107,28 @@
 - `npm run build:ext`: passed.
 - `npm run export:demo-godot -- /tmp/crimson-whisker-godot`: passed (`142` files, `113` checked references, `0` broken references).
 
+---
+
+## Milestone 80 (2026-12-03): In-Studio Single-Threaded Web Play Preview
+
+### Architectural Decisions & Trade-Offs
+
+- **Single-Threaded No-COEP Godot `4.3+` Web Export Preset (`src/export/godotGameKitExporter.ts`, `src/export/godotWebExport.ts`, `scripts/build-web-preview.ts`):** Updated `exportProjectGodot()` (`renderer/rendering_method.web="gl_compatibility"`) and `exportGodotExportPresetsCfg()` `[preset.0]` (`Web`) to set `variant/thread_support=false` and `progressive_web_app/ensure_cross_origin_isolation_headers=false` so exported HTML5/WASM games run cleanly inside browsers without `SharedArrayBuffer` or COEP/COOP headers. Added `TitleBackdrop`/`TitleAccent` visuals to `main.tscn` and arrow/jump auto-start handling in `GameShell.gd`, plus `validateWebExportPresetCfg()`, `computeRgbaFrameVariance()`, and `computeRgbaFrameDiff()` helpers.
+- **In-Studio "Play here" Iframe Panel & CSP Compliance (`src/ui/export/WebPlayPreviewPanel.tsx`, `src/ui/export/ShipToGodotPanel.tsx`, `index.html`):** Built `WebPlayPreviewPanel` inside **Ship to Godot** with scheme-validated preview URL mounting (`web-play-iframe`), reload/close controls, and export CLI copy helper, and added `frame-src 'self' blob: http://127.0.0.1:* http://localhost:*` to `index.html` CSP while preserving Nibgrid's no-COEP invariant.
+- **Real Godot `4.3` Single-Threaded Web Export CI Smoke (`scripts/verify-web-export-playwright.ts`, `.github/workflows/ci.yml`):** Added `godot-web-export-smoke` CI job exporting Crimson Whisker using `web_nothreads_*` export templates, serving it with zero COEP/COOP headers, booting Chromium under SwiftShader (`window.crossOriginIsolated === false`), asserting non-blank rendered `<canvas>` variance (`> 15`) within `10 s`, and verifying `ArrowRight` + `Space` input produces visible canvas pixel changes.
+
+### Verification Results
+
+- `grep -rn "?key=" src packages --include="*.ts" --include="*.tsx"`: `0` matches.
+- `npm run format:check`: passed.
+- `npm run typecheck`: passed (`tsc --noEmit`, 0 errors).
+- `npm run lint`: passed (`eslint .`, 0 errors).
+- `npm run verify:parity`: passed (`verify-parity` `ok: true`, `tabCount: 21`, `studioToolCount: 13`, `mcpToolCount: 14`; `verify-routing` `ok: true`, `scannedFiles: 267`, `violations: []`).
+- `npm run test:unit`: passed (`111` test files, `386/386` tests passed, including `tests/unit/m80-web-export.test.ts`).
+- `python3 -m unittest tests/unit/test_nibgrid_bridge.py -v`: passed (`6/6` tests).
+- `npm run test:e2e`: passed (`88/88` Chromium Playwright tests passed, including `tests/e2e/m80-web-play-preview-e2e.spec.ts`).
+- `VITE_BASE_PATH=/nibgrid/ npm run build`: passed.
+- `npm run build:ext`: passed.
+- `npm run export:demo-godot -- /tmp/crimson-whisker-godot`: passed (`142` files, `113` checked references, `0` broken references).
+
+
