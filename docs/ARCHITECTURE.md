@@ -712,3 +712,9 @@ All image-manipulation stages operate on raw `Uint8ClampedArray` buffers in `src
 - **CI Routing Verification (`scripts/verify-routing.ts`, `package.json`):** Registered `scripts/verify-routing.ts` inside `npm run verify:parity` to scan `src/**/*.{ts,tsx}` outside `src/providers/` and fail on direct `resolveProviderAdapter()` calls, direct `ProviderConfig` construction, or unrouted model endpoint `fetch()` calls.
 
 
+
+## 142. LLM-Authored GDD, Composable Recipes & Diff-Based Change Requests (Milestone 74)
+
+- **Open-Ended Composable GDD (`src/domain/gameDesignSpec.ts`, `src/providers/gddArchitectAdapter.ts`):** Extended `AbilityKindSchema` and `BossAttackPatternSchema` to open-ended slug strings paired with composable `AbilityRecipeSchema` archetypes (`resolveAbilityRecipe()`), `EnemySpecSchema`, and progression gate mechanisms. Added routed `draftGameDesignSpecWithArchitect()` (`game-design-architect` via Gemini `x-goog-api-key` or `OpenAiCompatibleProvider` JSON mode) while keeping `draftGameDesignSpec()` byte-deterministic (`updatedAt: 0`) for `$0` drafts and malformed/offline fallbacks (`usedFallback: true`).
+- **Structural GDD Diff & Selective DAG Invalidation (`src/domain/gddDiff.ts`, `src/processing/sliceDagRunner.ts`, `src/processing/verticalSliceSchema.ts`, `src/providers/verticalSliceDirector.ts`):** Added `computeGameDesignSpecDiff()` and `applyDeterministicChangeRequest()` mapping edits to affected `SliceNodeKind`s, introduced content-addressed `gddHashes` + the `boss_encounter` DAG node (`applyGddHashesToBlueprint`), and wired reviewable diff previews + selective re-execution into `DirectorStudioView.tsx`.
+- **Dynamic Multi-Phase Boss GDScript (`src/export/godotMechanicsExporter.ts`):** Upgraded `exportBossControllerGd()` to emit dynamic `phase_count`, `PackedFloat32Array` `phase_thresholds`, and `PackedStringArray` `phase_patterns` for 1–5 boss phases in strict Godot 4.3 GDScript.

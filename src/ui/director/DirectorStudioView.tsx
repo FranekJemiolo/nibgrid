@@ -13,14 +13,12 @@ import {
   XCircle,
 } from 'lucide-react';
 import { db, repository } from '../../db/database';
-import {
-  draftGameDesignSpec,
-  validateGameDesignSpecCoherence,
-  type GameDesignSpec,
-} from '../../domain/gameDesignSpec';
+import { validateGameDesignSpecCoherence, type GameDesignSpec } from '../../domain/gameDesignSpec';
+import type { GddChangeRequestProposal } from '../../domain/gddDiff';
 import { CANONICAL_GENRES, GENRE_LABELS } from '../../domain/genre';
 import type { GodotGraphValidationReport } from '../../export/godotProjectCompiler';
 import {
+  applyGddHashesToBlueprint,
   createSliceJobRecord,
   invalidateStaleDagNodes,
   runSliceDag,
@@ -34,6 +32,10 @@ import {
   type SliceGenre,
   type SliceScope,
 } from '../../processing/verticalSliceSchema';
+import {
+  draftGameDesignSpecWithArchitect,
+  proposeGddChangeRequest,
+} from '../../providers/gddArchitectAdapter';
 import { getProviderForTask } from '../../providers/taskRouter';
 import {
   buildMockVerticalSliceBlueprint,
@@ -110,6 +112,8 @@ export function DirectorStudioView() {
     routingTable,
     providerAvailability,
     setLastRoutingNotice,
+    checkAndReserveBudget,
+    recordCostLedgerEntry,
     navigate,
     saveSliceJobRecord,
     refreshProjects,
@@ -132,6 +136,12 @@ export function DirectorStudioView() {
   const [anchorBlobId, setAnchorBlobId] = useState<string | null>(null);
   const [graphReport, setGraphReport] = useState<GodotGraphValidationReport | null>(null);
   const [gameDesignSpec, setGameDesignSpec] = useState<GameDesignSpec | null>(null);
+  const [gddBusy, setGddBusy] = useState(false);
+  const [gddUsedFallback, setGddUsedFallback] = useState<boolean>(true);
+  const [changeRequestInput, setChangeRequestInput] = useState('');
+  const [pendingGddProposal, setPendingGddProposal] = useState<GddChangeRequestProposal | null>(
+    null,
+  );
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -328,11 +338,14 @@ export function DirectorStudioView() {
         genre,
         providerConfig: selectedProvider,
       });
-      const enrichedBlueprint = {
+      const baseBlueprint = {
         ...drafted.blueprint,
         scope,
         includeFullGameKit: true,
       };
+      const enrichedBlueprint = gameDesignSpec
+        ? applyGddHashesToBlueprint(baseBlueprint, gameDesignSpec)
+        : baseBlueprint;
       const freshJob = createSliceJobRecord(activeProject.id, enrichedBlueprint, tier);
       setActiveJob(freshJob);
       await saveSliceJobRecord(freshJob);
@@ -351,6 +364,117 @@ export function DirectorStudioView() {
     const invalidated = invalidateStaleDagNodes(activeJob, nextBp);
     setActiveJob(invalidated);
     await saveSliceJobRecord(invalidated);
+  };
+
+  const handleGenerateGdd = async () => {
+    if (!activeProject || isRunning || gddBusy) return;
+    setGddBusy(true);
+    setErrorMsg(null);
+    try {
+      const res = await draftGameDesignSpecWithArchitect({
+        projectId: activeProject.id,
+        title: activeProject.name,
+        prompt,
+        genre,
+        providers,
+        routingTable,
+        availability: providerAvailability,
+        overrideProviderId: selectedProviderId,
+        forceMock: tier === 'instant-draft',
+      });
+      setLastRoutingNotice(res.fallbackNotice);
+      if (
+        res.estimatedUsd > 0 &&
+        !checkAndReserveBudget(res.estimatedUsd, 'game-design-architect')
+      ) {
+        setErrorMsg(useAppStore.getState().budgetBanner ?? 'Project budget cap reached.');
+        return;
+      }
+      recordCostLedgerEntry({
+        projectId: activeProject.id,
+        task: 'game-design-architect',
+        providerId: res.providerId,
+        modelId: res.modelId,
+        estimatedUsd: res.estimatedUsd,
+        actualUsd: res.usedFallback ? 0 : res.estimatedUsd,
+        latencyMs: res.latencyMs,
+        status: 'completed',
+      });
+      const saved = await repository.saveGameDesignSpec(res.spec);
+      setGameDesignSpec(saved);
+      setGddUsedFallback(res.usedFallback);
+      setPendingGddProposal(null);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to generate GameDesignSpec.');
+    } finally {
+      setGddBusy(false);
+    }
+  };
+
+  const handlePreviewGddChange = async () => {
+    if (!gameDesignSpec || !changeRequestInput.trim() || gddBusy || isRunning) return;
+    setGddBusy(true);
+    setErrorMsg(null);
+    try {
+      const res = await proposeGddChangeRequest({
+        baseSpec: gameDesignSpec,
+        requestText: changeRequestInput,
+        providers,
+        routingTable,
+        availability: providerAvailability,
+        overrideProviderId: selectedProviderId,
+        forceMock: tier === 'instant-draft',
+      });
+      setLastRoutingNotice(res.fallbackNotice);
+      if (
+        res.estimatedUsd > 0 &&
+        !checkAndReserveBudget(res.estimatedUsd, 'game-design-architect')
+      ) {
+        setErrorMsg(useAppStore.getState().budgetBanner ?? 'Project budget cap reached.');
+        return;
+      }
+      recordCostLedgerEntry({
+        projectId: gameDesignSpec.projectId,
+        task: 'game-design-architect',
+        providerId: res.providerId,
+        modelId: res.modelId,
+        estimatedUsd: res.estimatedUsd,
+        actualUsd: res.usedFallback ? 0 : res.estimatedUsd,
+        latencyMs: res.latencyMs,
+        status: 'completed',
+      });
+      setPendingGddProposal(res);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to preview GDD change request.');
+    } finally {
+      setGddBusy(false);
+    }
+  };
+
+  const handleAcceptGddChange = async () => {
+    if (!activeProject || !pendingGddProposal || isRunning) return;
+    const savedSpec = await repository.saveGameDesignSpec({
+      ...pendingGddProposal.proposedSpec,
+      updatedAt: Date.now(),
+    });
+    setGameDesignSpec(savedSpec);
+    setGddUsedFallback(pendingGddProposal.usedFallback);
+    setPendingGddProposal(null);
+    setChangeRequestInput('');
+
+    if (activeJob) {
+      const nextBlueprint = applyGddHashesToBlueprint(activeJob.blueprint, savedSpec);
+      const invalidated = invalidateStaleDagNodes(activeJob, nextBlueprint);
+      setActiveJob(invalidated);
+      await saveSliceJobRecord(invalidated);
+
+      const anchorApproved =
+        activeJob.status === 'completed' ||
+        activeJob.nodes.some((n) => n.id === 'golden_ref_hero' && n.status === 'done');
+      if (anchorApproved) {
+        await executeDag(invalidated, true);
+      }
+    }
   };
 
   const handleRerollAnchor = async () => {
@@ -599,16 +723,26 @@ export function DirectorStudioView() {
         </div>
       )}
 
-      {/* M65: Game Design Spec (GDD-as-Code) Panel */}
+      {/* M65/M74: Game Design Spec (GDD-as-Code) Panel */}
       <section
         data-testid="director-gdd-panel"
         className="space-y-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <span className="text-xs font-semibold tracking-wider text-zinc-400 uppercase">
-              Game Design Spec (GDD-as-Code)
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold tracking-wider text-zinc-400 uppercase">
+                Game Design Spec (GDD-as-Code)
+              </span>
+              {gameDesignSpec && (
+                <span
+                  data-testid="gdd-mode-badge"
+                  className="rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300"
+                >
+                  {gddUsedFallback ? '$0 Deterministic' : 'LLM Authored'}
+                </span>
+              )}
+            </div>
             <p className="text-[11px] text-zinc-400">
               {gameDesignSpec
                 ? `${gameDesignSpec.coreLoop}`
@@ -618,78 +752,152 @@ export function DirectorStudioView() {
           <button
             type="button"
             data-testid="director-generate-gdd-btn"
-            disabled={isRunning}
-            onClick={() => {
-              if (!activeProject) return;
-              const drafted = draftGameDesignSpec({
-                projectId: activeProject.id,
-                title: activeProject.name,
-                prompt,
-                genre,
-              });
-              void repository.saveGameDesignSpec(drafted).then((saved) => {
-                setGameDesignSpec(saved);
-              });
-            }}
+            disabled={isRunning || gddBusy}
+            onClick={() => void handleGenerateGdd()}
             className="inline-flex items-center gap-1.5 rounded border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-200 hover:bg-amber-500/20 disabled:opacity-50"
           >
             <Sparkles className="h-3.5 w-3.5" />
-            {gameDesignSpec ? 'Regenerate GDD' : 'Generate GDD Spec'}
+            {gddBusy ? 'Drafting...' : gameDesignSpec ? 'Regenerate GDD' : 'Generate GDD Spec'}
           </button>
         </div>
 
         {gameDesignSpec && (
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-            <div className="rounded border border-[#2A2A2E] bg-[#141418] p-2 text-[11px]">
-              <div className="font-semibold text-zinc-200">
-                Abilities ({gameDesignSpec.abilities.filter((a) => a.enabled).length}/
-                {gameDesignSpec.abilities.length})
+          <div className="space-y-2.5">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <div className="rounded border border-[#2A2A2E] bg-[#141418] p-2 text-[11px]">
+                <div className="font-semibold text-zinc-200">
+                  Abilities ({gameDesignSpec.abilities.filter((a) => a.enabled).length}/
+                  {gameDesignSpec.abilities.length})
+                </div>
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {gameDesignSpec.abilities.map((ab) => (
+                    <button
+                      key={ab.id}
+                      type="button"
+                      data-testid={`gdd-ability-toggle-${ab.id}`}
+                      onClick={() => {
+                        const updated: GameDesignSpec = {
+                          ...gameDesignSpec,
+                          abilities: gameDesignSpec.abilities.map((it) =>
+                            it.id === ab.id ? { ...it, enabled: !it.enabled } : it,
+                          ),
+                          updatedAt: Date.now(),
+                        };
+                        void repository.saveGameDesignSpec(updated).then(setGameDesignSpec);
+                      }}
+                      className={`rounded border px-1.5 py-0.5 font-mono text-[10px] ${
+                        ab.enabled
+                          ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
+                          : 'border-zinc-700 bg-zinc-900 text-zinc-400 line-through'
+                      }`}
+                    >
+                      {ab.name}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="mt-1 flex flex-wrap gap-1">
-                {gameDesignSpec.abilities.map((ab) => (
-                  <button
-                    key={ab.id}
-                    type="button"
-                    data-testid={`gdd-ability-toggle-${ab.id}`}
-                    onClick={() => {
-                      const updated: GameDesignSpec = {
-                        ...gameDesignSpec,
-                        abilities: gameDesignSpec.abilities.map((it) =>
-                          it.id === ab.id ? { ...it, enabled: !it.enabled } : it,
-                        ),
-                        updatedAt: Date.now(),
-                      };
-                      void repository.saveGameDesignSpec(updated).then(setGameDesignSpec);
-                    }}
-                    className={`rounded border px-1.5 py-0.5 font-mono text-[10px] ${
-                      ab.enabled
-                        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
-                        : 'border-zinc-700 bg-zinc-900 text-zinc-400 line-through'
-                    }`}
+              <div
+                data-testid="gdd-boss-summary"
+                className="rounded border border-[#2A2A2E] bg-[#141418] p-2 text-[11px]"
+              >
+                <div className="font-semibold text-zinc-200">Boss Encounter</div>
+                <div className="mt-1 text-zinc-400">
+                  {gameDesignSpec.bossEncounters[0]
+                    ? `${gameDesignSpec.bossEncounters[0].displayName} (${gameDesignSpec.bossEncounters[0].maxHp} HP · ${gameDesignSpec.bossEncounters[0].phases.length} phases)`
+                    : 'None configured'}
+                </div>
+              </div>
+              <div className="rounded border border-[#2A2A2E] bg-[#141418] p-2 text-[11px]">
+                <div className="font-semibold text-zinc-200">Audio &amp; Cutscenes</div>
+                <div className="mt-1 text-zinc-400">
+                  Stems: {gameDesignSpec.musicStems.map((s) => s.id).join(' / ')} · Beats:{' '}
+                  {gameDesignSpec.introCutscene.length} ·{' '}
+                  {validateGameDesignSpecCoherence(gameDesignSpec).ok
+                    ? 'Coherent ✓'
+                    : 'Check warnings'}
+                </div>
+              </div>
+            </div>
+
+            {/* M74: Diff-Based GDD Change Request */}
+            <div className="flex flex-wrap items-center gap-2 rounded border border-[#2A2A2E] bg-[#121216] p-2.5">
+              <input
+                type="text"
+                data-testid="gdd-change-request-input"
+                value={changeRequestInput}
+                onChange={(e) => setChangeRequestInput(e.target.value)}
+                placeholder='Change request (e.g. "make the boss a giant worm with 2 phases")'
+                className="min-w-[240px] flex-1 rounded border border-[#2E2E35] bg-[#18181E] px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500"
+              />
+              <button
+                type="button"
+                data-testid="gdd-change-request-submit-btn"
+                disabled={isRunning || gddBusy || !changeRequestInput.trim()}
+                onClick={() => void handlePreviewGddChange()}
+                className="rounded border border-sky-500/45 bg-sky-500/15 px-3 py-1.5 text-xs font-medium text-sky-200 hover:bg-sky-500/25 disabled:opacity-50"
+              >
+                Preview Diff
+              </button>
+            </div>
+
+            {pendingGddProposal && (
+              <div
+                data-testid="gdd-change-diff-panel"
+                className="space-y-2 rounded border border-sky-500/40 bg-sky-950/20 p-3 text-xs"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-sky-200">
+                    Proposed GDD Diff ({pendingGddProposal.diff.length} change(s))
+                  </span>
+                  <span
+                    data-testid="gdd-diff-affected-nodes"
+                    className="font-mono text-[10px] text-amber-300"
                   >
-                    {ab.name}
+                    Re-runs:{' '}
+                    {pendingGddProposal.affectedNodeKinds.length > 0
+                      ? pendingGddProposal.affectedNodeKinds.join(', ')
+                      : 'none'}
+                  </span>
+                </div>
+                {pendingGddProposal.diff.length === 0 ? (
+                  <p className="text-[11px] text-zinc-400">
+                    No structural changes detected from request.
+                  </p>
+                ) : (
+                  <ul className="space-y-1 font-mono text-[11px]">
+                    {pendingGddProposal.diff.map((entry) => (
+                      <li
+                        key={entry.path}
+                        data-testid="gdd-diff-entry"
+                        className="rounded border border-[#2A2A2E] bg-[#121216] px-2 py-1 text-zinc-200"
+                      >
+                        <span className="text-sky-300">[{entry.op}]</span> {entry.path} —{' '}
+                        {entry.summary}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="flex items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    data-testid="gdd-change-accept-btn"
+                    disabled={isRunning}
+                    onClick={() => void handleAcceptGddChange()}
+                    className="rounded bg-emerald-600 px-3 py-1 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                  >
+                    Accept &amp; Apply Change
                   </button>
-                ))}
+                  <button
+                    type="button"
+                    data-testid="gdd-change-cancel-btn"
+                    onClick={() => setPendingGddProposal(null)}
+                    className="rounded border border-[#2E2E35] bg-[#18181E] px-3 py-1 text-xs text-zinc-300 hover:text-white"
+                  >
+                    Cancel
+                  </button>
+                </div>
               </div>
-            </div>
-            <div className="rounded border border-[#2A2A2E] bg-[#141418] p-2 text-[11px]">
-              <div className="font-semibold text-zinc-200">Boss Encounter</div>
-              <div className="mt-1 text-zinc-400">
-                {gameDesignSpec.bossEncounters[0]
-                  ? `${gameDesignSpec.bossEncounters[0].displayName} (${gameDesignSpec.bossEncounters[0].maxHp} HP · ${gameDesignSpec.bossEncounters[0].phases.length} phases)`
-                  : 'None configured'}
-              </div>
-            </div>
-            <div className="rounded border border-[#2A2A2E] bg-[#141418] p-2 text-[11px]">
-              <div className="font-semibold text-zinc-200">Audio &amp; Cutscenes</div>
-              <div className="mt-1 text-zinc-400">
-                Stems: {gameDesignSpec.musicStems.map((s) => s.id).join(' / ')} · Beats:{' '}
-                {gameDesignSpec.introCutscene.length} ·{' '}
-                {validateGameDesignSpecCoherence(gameDesignSpec).ok
-                  ? 'Coherent ✓'
-                  : 'Check warnings'}
-              </div>
-            </div>
+            )}
           </div>
         )}
       </section>

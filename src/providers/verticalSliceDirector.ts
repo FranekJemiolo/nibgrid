@@ -1041,6 +1041,14 @@ export function createSliceNodeExecutor(params: {
           return { artifactId: `healed_${healed.report.appliedFixes.length}` };
         }
 
+        case 'boss-encounter': {
+          const spec = await repo.getGameDesignSpec(projectId);
+          const boss = spec?.bossEncounters[0];
+          return {
+            artifactId: boss ? `boss_${boss.id}_${boss.phases.length}p` : 'boss_default_3p',
+          };
+        }
+
         case 'gamekit-bundle': {
           const [entities, spriteNodes, audioAssets, rooms] = await Promise.all([
             repo.listEntities(projectId),

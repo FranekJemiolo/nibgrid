@@ -958,3 +958,27 @@
 
 
 
+
+---
+
+## Milestone 74 (2026-12-03): LLM-Authored GDD, Composable Recipes & Diff-Based Change Requests
+
+### Architectural Decisions & Trade-Offs
+
+- **Open-Ended Composable GDD (`src/domain/gameDesignSpec.ts`, `src/providers/gddArchitectAdapter.ts`):** Extended `AbilityKindSchema` and `BossAttackPatternSchema` to validated slug identifiers paired with `AbilityRecipeSchema` archetypes (`movement-burst`, `vertical-lift`, `projectile`, `melee-arc`, `defensive-ward`, `area-control`, `tether`, `summon`), `EnemySpecSchema`, and progression gate mechanisms. Added routed `draftGameDesignSpecWithArchitect()` (`game-design-architect` via Gemini `x-goog-api-key` or `OpenAiCompatibleProvider` JSON mode) while preserving byte-deterministic `$0` `draftGameDesignSpec()` output (`updatedAt: 0`) for instant drafts and malformed-JSON fallbacks (`usedFallback: true`).
+- **Structural GDD Diff & Selective Director DAG Re-Run (`src/domain/gddDiff.ts`, `src/processing/sliceDagRunner.ts`, `src/processing/verticalSliceSchema.ts`, `src/providers/verticalSliceDirector.ts`, `src/ui/director/DirectorStudioView.tsx`):** Added `computeGameDesignSpecDiff()`, `applyDeterministicChangeRequest()`, content-addressed `gddHashes`, and the `boss_encounter` DAG node (`applyGddHashesToBlueprint`) so Change Requests (e.g., `"make the boss a giant worm with 2 phases"`) produce a reviewable diff and re-execute only affected branches (`boss_encounter` and `gamekit_bundle`).
+- **Dynamic Multi-Phase Boss GDScript (`src/export/godotMechanicsExporter.ts`):** Upgraded `exportBossControllerGd()` to generate strict Godot 4.3 `PackedFloat32Array` `phase_thresholds` and `PackedStringArray` `phase_patterns` supporting 1–5 boss phases.
+
+### Verification Results
+
+- `grep -rn "?key=" src packages --include="*.ts" --include="*.tsx"`: `0` matches.
+- `npm run format:check`: passed.
+- `npm run typecheck`: passed (`tsc --noEmit`, `0` errors).
+- `npm run lint`: passed (`eslint .`, `0` errors).
+- `npm run verify:parity`: passed (`verify-parity` `ok: true`, `tabCount: 21`, `studioToolCount: 13`, `mcpToolCount: 14`; `verify-routing` `ok: true`, `scannedFiles: 254`, `violations: []`).
+- `npm run test:unit`: passed (`105` test files, `364/364` tests passed, including `tests/unit/m74-gdd-llm.test.ts`).
+- `python3 -m unittest tests/unit/test_nibgrid_bridge.py -v`: passed (`6/6` tests).
+- `npm run test:e2e`: passed (`82/82` Chromium Playwright tests passed, including `tests/e2e/m74-gdd-change-e2e.spec.ts`).
+- `VITE_BASE_PATH=/nibgrid/ npm run build`: passed.
+- `npm run build:ext`: passed.
+- `npm run export:demo-godot -- /tmp/crimson-whisker-godot`: passed (`137` files, `112` checked references, `0` broken references).

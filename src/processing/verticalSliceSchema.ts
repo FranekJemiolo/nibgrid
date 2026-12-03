@@ -25,6 +25,16 @@ export const SliceCastMemberSpecSchema = z.object({
 });
 export type SliceCastMemberSpec = z.infer<typeof SliceCastMemberSpecSchema>;
 
+export const VerticalSliceGddHashesSchema = z.object({
+  bossHash: z.string().optional(),
+  abilitiesHash: z.string().optional(),
+  enemiesHash: z.string().optional(),
+  gatesHash: z.string().optional(),
+  musicHash: z.string().optional(),
+  cutsceneHash: z.string().optional(),
+});
+export type VerticalSliceGddHashes = z.infer<typeof VerticalSliceGddHashesSchema>;
+
 export const VerticalSliceBlueprintSchema = z.object({
   projectSlug: z.string().regex(/^[a-z][a-z0-9_]*$/),
   genre: SliceGenreSchema,
@@ -45,6 +55,7 @@ export const VerticalSliceBlueprintSchema = z.object({
   roomRows: z.number().int().min(10).max(24),
   scope: SliceScopeSchema.optional(),
   includeFullGameKit: z.boolean().optional(),
+  gddHashes: VerticalSliceGddHashesSchema.optional(),
 });
 export type VerticalSliceBlueprint = z.infer<typeof VerticalSliceBlueprintSchema>;
 

@@ -1,15 +1,51 @@
 import { z } from 'zod';
+import { sha256HexSync } from '../processing/projectAudit';
 import { GenreSchema, type GameGenre } from './genre';
 
-export const AbilityKindSchema = z.enum([
+export const BUILTIN_ABILITY_KINDS = [
   'dash',
   'double-jump',
   'wall-jump',
   'deflect',
   'grapple',
   'charge-slash',
-]);
+] as const;
+
+export const BUILTIN_BOSS_ATTACK_PATTERNS = [
+  'charge',
+  'radial-barrage',
+  'laser-sweep',
+  'summon-drones',
+] as const;
+
+export const AbilityKindSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(48)
+  .regex(/^[a-z0-9][a-z0-9_-]*$/i, 'Ability kind must be a slug identifier');
 export type AbilityKind = z.infer<typeof AbilityKindSchema>;
+
+export const AbilityRecipeArchetypeSchema = z.enum([
+  'movement-burst',
+  'vertical-lift',
+  'projectile',
+  'melee-arc',
+  'defensive-ward',
+  'area-control',
+  'tether',
+  'summon',
+]);
+export type AbilityRecipeArchetype = z.infer<typeof AbilityRecipeArchetypeSchema>;
+
+export const AbilityRecipeSchema = z.object({
+  archetype: AbilityRecipeArchetypeSchema,
+  triggerInput: z.string().trim().min(1).max(48).default('action_special'),
+  durationSec: z.number().min(0.05).max(30).default(0.4),
+  statusEffect: z.string().trim().min(1).max(64).optional(),
+  parameters: z.record(z.union([z.number().finite(), z.string(), z.boolean()])).default({}),
+});
+export type AbilityRecipe = z.infer<typeof AbilityRecipeSchema>;
 
 export const AbilitySpecSchema = z.object({
   id: z.string().min(1),
@@ -20,15 +56,28 @@ export const AbilitySpecSchema = z.object({
   enabled: z.boolean().default(true),
   unlockFlag: z.string().optional(),
   description: z.string().min(1),
+  recipe: AbilityRecipeSchema.optional(),
 });
 export type AbilitySpec = z.infer<typeof AbilitySpecSchema>;
 
-export const BossAttackPatternSchema = z.enum([
-  'charge',
-  'radial-barrage',
-  'laser-sweep',
-  'summon-drones',
-]);
+export const EnemySpecSchema = z.object({
+  id: z.string().min(1),
+  displayName: z.string().min(1),
+  archetype: z.string().trim().min(1).max(48).default('patrol-melee'),
+  maxHp: z.number().positive(),
+  moveSpeed: z.number().positive(),
+  attackDamage: z.number().nonnegative(),
+  behaviorRecipe: z.string().trim().min(1).max(200).default('patrol-and-pursue'),
+  dropItemId: z.string().optional(),
+});
+export type EnemySpec = z.infer<typeof EnemySpecSchema>;
+
+export const BossAttackPatternSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(48)
+  .regex(/^[a-z0-9][a-z0-9_-]*$/i, 'Boss attack pattern must be a slug identifier');
 export type BossAttackPattern = z.infer<typeof BossAttackPatternSchema>;
 
 export const BossPhaseSpecSchema = z.object({
@@ -44,6 +93,8 @@ export type BossPhaseSpec = z.infer<typeof BossPhaseSpecSchema>;
 export const BossEncounterSpecSchema = z.object({
   id: z.string().min(1),
   displayName: z.string().min(1),
+  archetype: z.string().trim().min(1).max(64).optional(),
+  description: z.string().trim().min(1).optional(),
   roomSlug: z.string().min(1),
   maxHp: z.number().positive(),
   arenaMusicStem: z.string().default('boss'),
@@ -55,6 +106,9 @@ export const ProgressionGateSpecSchema = z.object({
   id: z.string().min(1),
   fromRoomSlug: z.string().min(1),
   toRoomSlug: z.string().min(1),
+  gateMechanism: z
+    .enum(['ability-check', 'boss-defeat', 'key-item', 'switch-puzzle', 'narrative-flag'])
+    .optional(),
   requiredAbilityId: z.string().optional(),
   requiredFlag: z.string().optional(),
   hintText: z.string().min(1),
@@ -94,6 +148,7 @@ export const GameDesignSpecSchema = z.object({
   pitch: z.string().min(1),
   coreLoop: z.string().min(1),
   abilities: z.array(AbilitySpecSchema).min(1),
+  enemies: z.array(EnemySpecSchema).default([]),
   bossEncounters: z.array(BossEncounterSpecSchema),
   progressionGates: z.array(ProgressionGateSpecSchema),
   musicStems: z.array(MusicStemSpecSchema).min(1),
@@ -109,15 +164,91 @@ export interface GameDesignCoherenceResult {
   readonly warnings: readonly string[];
 }
 
+export interface GameDesignSectionHashes {
+  readonly specHash: string;
+  readonly bossHash: string;
+  readonly abilitiesHash: string;
+  readonly enemiesHash: string;
+  readonly gatesHash: string;
+  readonly musicHash: string;
+  readonly cutsceneHash: string;
+}
+
 /**
- * Generates a deterministic, genre-aware GDD-as-Code specification (`GameDesignSpec`)
- * from a natural-language studio pitch (`$0.00` offline architect or model-routed baseline).
+ * Resolves an explicit or synthesized composable `AbilityRecipe` for any open-ended ability.
+ */
+export function resolveAbilityRecipe(ability: AbilitySpec): AbilityRecipe {
+  if (ability.recipe) {
+    return ability.recipe;
+  }
+  const lower = `${ability.kind} ${ability.name} ${ability.description}`.toLowerCase();
+  if (lower.includes('dash') || lower.includes('jet') || lower.includes('blink')) {
+    return {
+      archetype: 'movement-burst',
+      triggerInput: 'dash',
+      durationSec: 0.18,
+      parameters: { speed: ability.strength },
+    };
+  }
+  if (lower.includes('jump') || lower.includes('hover') || lower.includes('levit')) {
+    return {
+      archetype: 'vertical-lift',
+      triggerInput: 'jump',
+      durationSec: 0.25,
+      parameters: { impulse: ability.strength },
+    };
+  }
+  if (lower.includes('deflect') || lower.includes('shield') || lower.includes('parry')) {
+    return {
+      archetype: 'defensive-ward',
+      triggerInput: 'action_secondary',
+      durationSec: 0.35,
+      parameters: { reflectScale: ability.strength },
+    };
+  }
+  if (lower.includes('grapple') || lower.includes('tentacle') || lower.includes('hook')) {
+    return {
+      archetype: 'tether',
+      triggerInput: 'action_special',
+      durationSec: 0.45,
+      parameters: { pullForce: ability.strength },
+    };
+  }
+  if (lower.includes('ink') || lower.includes('nova') || lower.includes('cloud')) {
+    return {
+      archetype: 'area-control',
+      triggerInput: 'action_special',
+      durationSec: 1.5,
+      statusEffect: 'blind',
+      parameters: { radiusPx: ability.strength },
+    };
+  }
+  if (lower.includes('projectile') || lower.includes('bolt') || lower.includes('shot')) {
+    return {
+      archetype: 'projectile',
+      triggerInput: 'action_primary',
+      durationSec: 0.5,
+      parameters: { damage: ability.strength },
+    };
+  }
+  return {
+    archetype: 'melee-arc',
+    triggerInput: 'action_special',
+    durationSec: 0.3,
+    parameters: { power: ability.strength },
+  };
+}
+
+/**
+ * Generates a byte-deterministic, genre-aware GDD-as-Code specification (`GameDesignSpec`)
+ * from a natural-language studio pitch (`$0.00` offline architect or fallback path).
  */
 export function draftGameDesignSpec(params: {
   readonly projectId: string;
   readonly title: string;
   readonly prompt: string;
   readonly genre?: GameGenre;
+  readonly updatedAt?: number;
 }): GameDesignSpec {
   const lower = params.prompt.toLowerCase();
   const isLunarSciFi =
@@ -147,26 +278,44 @@ export function draftGameDesignSpec(params: {
       strength: 320,
       enabled: true,
       description: 'Burst horizontal velocity with brief i-frames across hazard gaps.',
+      recipe: {
+        archetype: 'movement-burst',
+        triggerInput: 'dash',
+        durationSec: 0.16,
+        parameters: { speed: 320, invulnerable: true },
+      },
     },
     ...(isSide
       ? [
           {
             id: isLunarSciFi ? 'lunar_double_jump' : 'air_double_jump',
             name: isLunarSciFi ? 'Low-G Double Jump' : 'Double Jump',
-            kind: 'double-jump' as const,
+            kind: 'double-jump',
             cooldownSec: 0.1,
             strength: 295,
             enabled: true,
             description: 'Mid-air secondary thruster jump reaching high catwalk platforms.',
+            recipe: {
+              archetype: 'vertical-lift' as const,
+              triggerInput: 'jump',
+              durationSec: 0.15,
+              parameters: { impulse: 295, maxAirCharges: 1 },
+            },
           },
           {
             id: 'wall_kick',
             name: 'Bulkhead Wall Jump',
-            kind: 'wall-jump' as const,
+            kind: 'wall-jump',
             cooldownSec: 0.15,
             strength: 280,
             enabled: true,
             description: 'Kick off vertical metallic bulkheads to scale vertical shafts.',
+            recipe: {
+              archetype: 'vertical-lift' as const,
+              triggerInput: 'jump',
+              durationSec: 0.18,
+              parameters: { kickHorizontal: 240, kickVertical: 280 },
+            },
           },
         ]
       : []),
@@ -178,8 +327,47 @@ export function draftGameDesignSpec(params: {
       strength: 1.5,
       enabled: true,
       description: 'Reflect incoming enemy projectiles when timed with attack.',
+      recipe: {
+        archetype: 'defensive-ward',
+        triggerInput: 'attack_secondary',
+        durationSec: 0.25,
+        parameters: { speedMultiplier: 1.5 },
+      },
     },
   ];
+
+  const enemies: EnemySpec[] = isLunarSciFi
+    ? [
+        {
+          id: 'security_drone',
+          displayName: 'Security Drone',
+          archetype: 'hover-ranged',
+          maxHp: 55,
+          moveSpeed: 95,
+          attackDamage: 10,
+          behaviorRecipe: 'hover-patrol-and-fire-plasma-bolt',
+        },
+        {
+          id: 'riot_bot',
+          displayName: 'Riot Bot',
+          archetype: 'heavy-melee',
+          maxHp: 90,
+          moveSpeed: 72,
+          attackDamage: 16,
+          behaviorRecipe: 'shield-advance-and-shock-slam',
+        },
+      ]
+    : [
+        {
+          id: 'sector_stalker',
+          displayName: 'Sector Stalker',
+          archetype: 'patrol-melee',
+          maxHp: 60,
+          moveSpeed: 90,
+          attackDamage: 12,
+          behaviorRecipe: 'patrol-ledge-and-lunge',
+        },
+      ];
 
   const bossName = isLunarSciFi
     ? 'Overseer Mech-9'
@@ -191,6 +379,7 @@ export function draftGameDesignSpec(params: {
     {
       id: bossName.toLowerCase().replace(/[^a-z0-9]+/g, '_'),
       displayName: bossName,
+      archetype: isLunarSciFi ? 'shielded-mech' : 'warden-juggernaut',
       roomSlug: 'boss_sanctum',
       maxHp: 320,
       arenaMusicStem: 'boss',
@@ -228,6 +417,7 @@ export function draftGameDesignSpec(params: {
       id: 'gate_airlock_override',
       fromRoomSlug: 'airlock_entry',
       toRoomSlug: 'boss_sanctum',
+      gateMechanism: 'ability-check',
       requiredAbilityId: abilities[0]!.id,
       requiredFlag: 'airlock_override_unlocked',
       hintText:
@@ -275,14 +465,36 @@ export function draftGameDesignSpec(params: {
       ? 'Explore sector rooms -> chain dashes & slashes -> flip security gates -> defeat multi-phase Boss -> save & advance.'
       : 'Traverse connected zones -> weave dodges & strikes -> converse with NPCs & complete quests -> vanquish Boss.',
     abilities,
+    enemies,
     bossEncounters,
     progressionGates,
     musicStems,
     introCutscene,
     targetPlaytimeMinutes: 12,
     maxAcceptableDeathRate: 0.35,
-    updatedAt: Date.now(),
+    updatedAt: params.updatedAt ?? 0,
   });
+}
+
+/**
+ * Computes content-addressed SHA-256 hashes per GDD domain section (excluding `updatedAt`)
+ * so Change Requests can selectively invalidate only affected Director DAG nodes.
+ */
+export function computeGameDesignSectionHashes(spec: GameDesignSpec): GameDesignSectionHashes {
+  const { updatedAt: _ignored, ...canonicalWithoutTimestamp } = spec;
+  return {
+    specHash: sha256HexSync(JSON.stringify(canonicalWithoutTimestamp)),
+    bossHash: sha256HexSync(JSON.stringify(spec.bossEncounters)),
+    abilitiesHash: sha256HexSync(JSON.stringify(spec.abilities)),
+    enemiesHash: sha256HexSync(JSON.stringify(spec.enemies)),
+    gatesHash: sha256HexSync(JSON.stringify(spec.progressionGates)),
+    musicHash: sha256HexSync(JSON.stringify(spec.musicStems)),
+    cutsceneHash: sha256HexSync(JSON.stringify(spec.introCutscene)),
+  };
+}
+
+export function computeGameDesignSpecHash(spec: GameDesignSpec): string {
+  return computeGameDesignSectionHashes(spec).specHash;
 }
 
 /**

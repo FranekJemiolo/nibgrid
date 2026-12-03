@@ -406,6 +406,10 @@ export function VerticalSliceWizard() {
       await navigate({ screen: 'dialogue', projectId: projId });
       return;
     }
+    if (node.kind === 'boss-encounter') {
+      await navigate({ screen: 'director', projectId: projId });
+      return;
+    }
     if (node.kind === 'gamekit-bundle') {
       await navigate({ screen: 'ship', projectId: projId });
       return;

@@ -127,7 +127,7 @@ _Regenerate PWA screenshots against a local preview (`VITE_BASE_PATH=/nibgrid/ n
 
 | Use Case | Screen / Workspace | Compute Cost | Exported Output |
 | :--- | :--- | :--- | :--- |
-| Full-Game Director & **GDD-as-Code** | **`Director`** / **`Load Demo`** | `$0.00` Draft or Gemini BYOK | Deterministic `GameDesignSpec` templates (abilities, 3-phase boss, gates, stems, cutscenes), 17-node DAG, `WorldGraph` |
+| Full-Game Director & **GDD-as-Code** | **`Director`** / **`Load Demo`** | `$0.00` Draft or Routed LLM | Open-ended LLM or `$0.00` deterministic `GameDesignSpec` (composable ability recipes, enemies, 1–5 phase boss, diff-based Change Requests), selective DAG, `WorldGraph` |
 | **10-Task `ModelRouter` UI**, Cost/Budget Guard & Desktop / MCP IDE | **`Models`** / `packages/` + `desktop/` | `$0.00` Local Config / Probes | Enforced per-task routing (`getProviderForTask`), per-task cost/latency ledger & budget cap, VSCodium-style desktop bundle, 14-tool MCP server & `~/.gemini/config/mcp_config.json` link |
 | Modular Mechanics Templates | **`Director`** / **`Ship to Godot`** GameKit | `$0.00 Local` (GDScript 4) | `EventBus.gd`, `AbilityModule.gd` (Dash/DoubleJump/WallJump/Deflect), `BossController.gd`, `SceneMechanism.gd` |
 | `SceneBlueprintV2` Levels & **Jump-Arc Solver** | **`Room Builder`** / **`Ship to Godot`** | `$0.00 Local` (Kinematic BFS Proof) | `OneWayPlatforms`, `Hazards`, `MovingPlatforms`, `Mechanisms`, `LightingZones` + auto-bridged gaps |
@@ -634,14 +634,14 @@ const pop = new BitmapText({
 - **Closed-Loop Godot `4.3+` Compiler & Runtime Systems (`src/export/`, `src/sync/`):** Assembles `project.godot`, `main.tscn`, `export_presets.cfg`, decoupled `EventBus.gd`, modular abilities, `BossController.gd`, `SceneMechanism.gd`, `InventoryQuestManager.gd`, `MusicManager.gd`, `CutsceneRunner.gd`, multi-slot `SaveManager.gd` v2, and `SceneBlueprintV2` rooms across 4 unified genres (`side-platformer`, `top-down-action`, `cozy-rpg`, `twin-stick`) verified by `validateGodotSceneGraph()`, `computePlayerJumpEnvelope()` / `auditRoomReachability()`, `scaffold-once` ownership sync, and `.nibgrid_sync_delta.json` back-sync.
 - **Headless Smoke Verification & Storefront Packaging:** Bundles `addons/nibgrid_autotest/run_bot.gd` to boot and smoke-test scenes/scripts/systems inside real Godot `4.3` headless (`playtest_report.json`), surfaces triage directives inside **Ship to Godot**, and rasterizes palette-locked Steam/itch.io capsule PNGs (`storefrontKitExporter.ts`).
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for module-by-module design notes and [JOURNAL.md](JOURNAL.md) for the complete milestone log (Milestones 0–73).
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for module-by-module design notes and [JOURNAL.md](JOURNAL.md) for the complete milestone log (Milestones 0–74).
 
 ---
 
 ## Known Limitations
 
 - **Image/Text Capabilities Vary by OpenAI-Compatible Backend:** `OpenAiCompatibleProvider` supports `/v1/chat/completions` (text, JSON mode, vision, tool calls), `/v1/images/generations`, and `/v1/images/edits`, plus Vault presets for **Ollama**, **LM Studio**, **llama.cpp**, **OpenRouter**, **Groq**, and **OpenAI**. Local LLM servers without image endpoints can run Composer/text tasks, while sprite generation uses **Offline Mock**, **Gemini BYOK**, **Local ComfyUI**, **OpenAI Images**, or **Antigravity Bridge**.
-- **Deterministic GDD & Templated Mechanics:** `draftGameDesignSpec()` uses deterministic keyword-based templates (`$0.00` offline) with a fixed ability set (`dash`, `double-jump`, `wall-jump`, `deflect`) rather than LLM-authored structured output. `synthesizeAndRepairMechanicModule()` is currently standalone and not wired into Director exports.
+- **Standalone Mechanics Synthesizer:** While `GameDesignSpec` authoring and Change Requests now route through `game-design-architect` (with open-ended abilities and dynamic `BossController.gd` phase generation), `synthesizeAndRepairMechanicModule()` is still standalone and not wired into Director exports.
 - **Headless Bot Is a Smoke Check (No Input Replay):** `addons/nibgrid_autotest/run_bot.gd` compiles scripts, boots `main.tscn`, exercises autoloads/managers, and instantiates rooms—it does not inject simulated player inputs or autonomously clear levels. Reachability is proven analytically in-browser via `auditRoomReachability()`.
 - **Chromium-Only Direct Folder Sync:** Direct Godot folder sync and `.nibgrid_sync_delta.json` back-sync rely on the File System Access API (`window.showDirectoryPicker`) in Chromium browsers (Chrome, Edge, Brave), the extension, and desktop workbench; other browsers use the `.zip` download fallback.
 - **Local Browser Persistence & Manual P2P Signalling:** Project assets and encrypted/plaintext keys live in browser IndexedDB (subject to browser storage eviction if not exported as `.nibgrid.zip`), and WebRTC P2P transfers require manual copy/paste `NIB-O1:` signalling with no TURN relay.

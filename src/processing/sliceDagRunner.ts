@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { computeGameDesignSectionHashes, type GameDesignSpec } from '../domain/gameDesignSpec';
 import { sha256HexSync } from './projectAudit';
 import {
   SliceExecutionTierSchema,
@@ -31,6 +32,7 @@ export const SliceNodeKindSchema = z.enum([
   'world-graph',
   'game-data',
   'narrative-l10n',
+  'boss-encounter',
   'self-heal-qa',
   'gamekit-bundle',
 ]);
@@ -195,6 +197,13 @@ export function buildSliceDagNodes(blueprint: VerticalSliceBlueprint): SliceDagN
         status: 'pending',
       },
       {
+        id: 'boss_encounter',
+        kind: 'boss-encounter',
+        label: 'M66/M74 Boss Encounter & Phases',
+        dependsOn: ['golden_ref_hero'],
+        status: 'pending',
+      },
+      {
         id: 'self_heal_qa',
         kind: 'self-heal-qa',
         label: 'M52 Self-Healing Pre-Flight QA',
@@ -205,7 +214,7 @@ export function buildSliceDagNodes(blueprint: VerticalSliceBlueprint): SliceDagN
         id: 'gamekit_bundle',
         kind: 'gamekit-bundle',
         label: 'M50/M51 Turnkey Godot 4 GameKit',
-        dependsOn: ['main_scene', 'self_heal_qa', 'ui_theme'],
+        dependsOn: ['main_scene', 'self_heal_qa', 'boss_encounter', 'ui_theme'],
         status: 'pending',
       },
     );
@@ -270,6 +279,14 @@ export function computeDagNodeInputHash(
       };
       break;
     case 'room':
+      payload = {
+        roomPrompt: blueprint.roomPrompt,
+        roomCols: blueprint.roomCols,
+        roomRows: blueprint.roomRows,
+        scope: blueprint.scope ?? 'single-arena',
+        castSlugs: blueprint.cast.map((c) => c.slug),
+      };
+      break;
     case 'world-graph':
       payload = {
         roomPrompt: blueprint.roomPrompt,
@@ -277,6 +294,40 @@ export function computeDagNodeInputHash(
         roomRows: blueprint.roomRows,
         scope: blueprint.scope ?? 'single-arena',
         castSlugs: blueprint.cast.map((c) => c.slug),
+        gatesHash: blueprint.gddHashes?.gatesHash ?? '',
+      };
+      break;
+    case 'game-data':
+      payload = {
+        projectSlug: blueprint.projectSlug,
+        genre: blueprint.genre,
+        scope: blueprint.scope ?? 'single-arena',
+        castSlugs: blueprint.cast.map((c) => c.slug),
+        enemiesHash: blueprint.gddHashes?.enemiesHash ?? '',
+      };
+      break;
+    case 'narrative-l10n':
+      payload = {
+        projectSlug: blueprint.projectSlug,
+        genre: blueprint.genre,
+        scope: blueprint.scope ?? 'single-arena',
+        castSlugs: blueprint.cast.map((c) => c.slug),
+        cutsceneHash: blueprint.gddHashes?.cutsceneHash ?? '',
+      };
+      break;
+    case 'boss-encounter':
+      payload = {
+        bossHash: blueprint.gddHashes?.bossHash ?? '',
+      };
+      break;
+    case 'gamekit-bundle':
+      payload = {
+        projectSlug: blueprint.projectSlug,
+        genre: blueprint.genre,
+        scope: blueprint.scope ?? 'single-arena',
+        castSlugs: blueprint.cast.map((c) => c.slug),
+        abilitiesHash: blueprint.gddHashes?.abilitiesHash ?? '',
+        musicHash: blueprint.gddHashes?.musicHash ?? '',
       };
       break;
     default:
@@ -289,6 +340,28 @@ export function computeDagNodeInputHash(
       break;
   }
   return sha256HexSync(JSON.stringify(payload));
+}
+
+/**
+ * Attaches content-addressed `GameDesignSpec` section hashes to a `VerticalSliceBlueprint`
+ * so `invalidateStaleDagNodes()` re-runs only GDD-affected DAG branches.
+ */
+export function applyGddHashesToBlueprint(
+  blueprint: VerticalSliceBlueprint,
+  spec: GameDesignSpec,
+): VerticalSliceBlueprint {
+  const hashes = computeGameDesignSectionHashes(spec);
+  return {
+    ...blueprint,
+    gddHashes: {
+      bossHash: hashes.bossHash,
+      abilitiesHash: hashes.abilitiesHash,
+      enemiesHash: hashes.enemiesHash,
+      gatesHash: hashes.gatesHash,
+      musicHash: hashes.musicHash,
+      cutsceneHash: hashes.cutsceneHash,
+    },
+  };
 }
 
 /**
