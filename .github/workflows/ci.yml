@@ -331,7 +331,7 @@ jobs:
 
       - name: Build 4 Platform Releases + Storefront Kit + Changelog (M88)
         run: |
-          node --experimental-strip-types scripts/build-release-bundle.ts \
+          node scripts/run-ts-script.mjs scripts/build-release-bundle.ts \
             /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64 \
             /tmp/crimson-whisker-release \
             /tmp/release-ci-artifacts \
@@ -363,7 +363,7 @@ jobs:
 
       - name: Verify butler push --dry-run against test channel
         run: |
-          node --experimental-strip-types scripts/verify-butler-dry-run.ts \
+          node scripts/run-ts-script.mjs scripts/verify-butler-dry-run.ts \
             /tmp/butler-bin/butler \
             /tmp/release-ci-artifacts/raw/web \
             nibgrid-ci/crimson-whisker \

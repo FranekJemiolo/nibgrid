@@ -99,7 +99,7 @@ jobs:
           LABEL="${{ github.event.inputs.project_label || 'crimson-whisker-lunar-starbase' }}"
           VER="${{ github.event.inputs.release_version || '0.1.0' }}"
           TPL="${{ github.event.inputs.template || 'side-platformer' }}"
-          node --experimental-strip-types scripts/build-release-bundle.ts \
+          node scripts/run-ts-script.mjs scripts/build-release-bundle.ts \
             /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64 \
             /tmp/nibgrid-release-godot \
             /tmp/release-artifacts \
@@ -134,7 +134,7 @@ jobs:
             /tmp/butler-bin/butler push /tmp/release-artifacts/raw/macos "$ITCH_TARGET:macos"
             /tmp/butler-bin/butler push /tmp/release-artifacts/raw/linux "$ITCH_TARGET:linux"
           else
-            node --experimental-strip-types scripts/verify-butler-dry-run.ts \
+            node scripts/run-ts-script.mjs scripts/verify-butler-dry-run.ts \
               /tmp/butler-bin/butler \
               /tmp/release-artifacts/raw/web \
               "$ITCH_TARGET" \
