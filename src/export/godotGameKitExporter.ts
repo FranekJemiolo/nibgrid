@@ -8,6 +8,7 @@ export interface GameKitTemplateMeta {
   readonly description: string;
   readonly defaultGravity: number;
   readonly topDownMovement: boolean;
+  readonly defaultComponents: readonly string[];
 }
 
 export const GAMEKIT_TEMPLATES: readonly GameKitTemplateMeta[] = [
@@ -18,6 +19,7 @@ export const GAMEKIT_TEMPLATES: readonly GameKitTemplateMeta[] = [
       'Gravity, coyote-time jump, horizontal run, melee hitbox tracks & 2D platform layers.',
     defaultGravity: 980,
     topDownMovement: false,
+    defaultComponents: ['Health', 'HitboxHurtbox', 'StateMachine', 'Checkpoint', 'ScreenShake'],
   },
   {
     id: 'top-down-action',
@@ -25,6 +27,7 @@ export const GAMEKIT_TEMPLATES: readonly GameKitTemplateMeta[] = [
     description: '8-way movement, zero-gravity arena physics, dash cooldown & directional combat.',
     defaultGravity: 0,
     topDownMovement: true,
+    defaultComponents: ['Health', 'HitboxHurtbox', 'ChaseAI', 'StateMachine', 'ScreenShake'],
   },
   {
     id: 'cozy-rpg',
@@ -33,14 +36,43 @@ export const GAMEKIT_TEMPLATES: readonly GameKitTemplateMeta[] = [
       'Smooth top-down town navigation, NPC interact prompt, dialogue HUD & item pickups.',
     defaultGravity: 0,
     topDownMovement: true,
+    defaultComponents: ['Health', 'Interactable', 'Pickup', 'StateMachine', 'CameraZone'],
+  },
+  {
+    id: 'metroidvania',
+    label: 'Metroidvania GameKit',
+    description:
+      'Gravity platforming, interconnected camera zones, unlock checkpoints & backtracking traversal.',
+    defaultGravity: 980,
+    topDownMovement: false,
+    defaultComponents: ['Health', 'HitboxHurtbox', 'CameraZone', 'Checkpoint', 'StateMachine'],
   },
   {
     id: 'twin-stick',
     label: 'Twin-Stick Arena GameKit',
     description:
-      'Zero-gravity 8-way movement, twin-stick directional combat, dash cooldown & arena waves.',
+      'Zero-gravity 8-way movement, twin-stick directional projectiles, dash & arena wave spawners.',
     defaultGravity: 0,
     topDownMovement: true,
+    defaultComponents: ['Health', 'HitboxHurtbox', 'Projectile', 'Spawner', 'ScreenShake'],
+  },
+  {
+    id: 'roguelite',
+    label: 'Roguelite Dungeon GameKit',
+    description:
+      'Seeded procedural room blueprints, loot pickups, wave spawners & zero-gravity dungeon action.',
+    defaultGravity: 0,
+    topDownMovement: true,
+    defaultComponents: ['Health', 'Projectile', 'Spawner', 'Pickup', 'ChaseAI'],
+  },
+  {
+    id: 'shmup',
+    label: "Shoot 'Em Up (Shmup) GameKit",
+    description:
+      'Zero-gravity 8-way flight, rapid projectile streams, enemy wave spawners & impact screen shake.',
+    defaultGravity: 0,
+    topDownMovement: true,
+    defaultComponents: ['Health', 'HitboxHurtbox', 'Projectile', 'Spawner', 'ScreenShake'],
   },
 ];
 

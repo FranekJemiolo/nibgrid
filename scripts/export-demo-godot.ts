@@ -11,13 +11,20 @@ import 'fake-indexeddb/auto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { NibgridDatabase, NibgridRepository } from '../src/db/database.ts';
+import { GenreSchema, type GameGenre } from '../src/domain/genre.ts';
 import { breakBridgeInRoomBlueprint } from '../src/processing/playtestBotPlan.ts';
+import { generateSeededRogueliteRooms } from '../src/processing/rogueliteRoomGenerator.ts';
 import { computePlayerJumpEnvelope } from '../src/processing/sceneReachability.ts';
 import { seedCrimsonWhiskerDemoProject } from '../src/sync/demoProjectSeeder.ts';
 import { collectAndValidateProjectGodotSyncFiles } from '../src/sync/fsaaSyncEngine.ts';
 import { virtualFileToBytes } from '../src/sync/syncDiff.ts';
 
 const breakBridgeFlag = process.argv.includes('--break-bridge');
+const templateArg = process.argv.find((a) => a.startsWith('--template='))?.split('=')[1];
+const template: GameGenre = templateArg ? GenreSchema.parse(templateArg) : 'side-platformer';
+const seedArg = process.argv.find((a) => a.startsWith('--seed='))?.split('=')[1];
+const seedRaw = seedArg ? Number(seedArg) : 42;
+const seed = Number.isFinite(seedRaw) ? Math.trunc(seedRaw) : 42;
 const positionalArgs = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const outArg = positionalArgs[0] ?? '/tmp/crimson-whisker-godot';
 const outDir = resolve(process.cwd(), outArg);
@@ -39,9 +46,39 @@ try {
   ]);
 
   let rooms = initialRooms;
+  const spec = await repo.getGameDesignSpec(project.id);
+  if (spec && spec.genre !== template) {
+    await repo.saveGameDesignSpec({
+      ...spec,
+      genre: template,
+      updatedAt: Date.now(),
+    });
+  }
+
+  if (template === 'roguelite') {
+    const firstMeta = initialRooms[0];
+    const generatedRooms = generateSeededRogueliteRooms({
+      projectId: project.id,
+      seed,
+      roomCount: 3,
+      tileSizePx: firstMeta?.blueprint.tileSizePx ?? 32,
+      availableEntitySlugs: entities.map((e) => e.slug),
+      tileSetNodeId: firstMeta?.tileSetNodeId ?? null,
+      tileSetMode: firstMeta?.tileSetMode ?? 'blob47',
+      parallaxNodeId: firstMeta?.parallaxNodeId ?? null,
+    });
+    for (const oldRoom of initialRooms) {
+      await repo.deleteRoom(oldRoom.id);
+    }
+    for (const r of generatedRooms) {
+      await repo.saveRoom(r);
+    }
+    rooms = generatedRooms;
+  }
+
   let brokenBridgeMeta: Record<string, unknown> | null = null;
-  if (breakBridgeFlag && initialRooms[0]) {
-    const firstRoom = initialRooms[0];
+  if (breakBridgeFlag && rooms[0]) {
+    const firstRoom = rooms[0];
     const env = computePlayerJumpEnvelope({
       moveSpeedPx: 140,
       jumpVelocityPx: -310,
@@ -57,7 +94,7 @@ try {
       updatedAt: Date.now(),
     };
     await repo.saveRoom(updatedRoom);
-    rooms = [updatedRoom, ...initialRooms.slice(1)];
+    rooms = [updatedRoom, ...rooms.slice(1)];
     brokenBridgeMeta = {
       roomSlug: updatedRoom.slug,
       gapStartX: broken.gapStartX,
@@ -73,7 +110,7 @@ try {
     spriteNodes,
     audioAssets,
     rooms,
-    { gameKitTemplate: 'side-platformer' },
+    { gameKitTemplate: template },
   );
 
   if (!validation.ok) {
@@ -108,6 +145,8 @@ try {
       JSON.stringify(
         {
           ok: true,
+          template,
+          seed,
           outDir,
           fileCount: files.length,
           checkedReferences: validation.checkedReferences,

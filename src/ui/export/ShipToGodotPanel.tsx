@@ -38,6 +38,10 @@ import {
   type LocalPlaytestAuditSummary,
   type PlaytestTriageDirective,
 } from '../../processing/playtestTriage';
+import {
+  computeRogueliteLayoutHash,
+  generateSeededRogueliteRooms,
+} from '../../processing/rogueliteRoomGenerator';
 import type { SelfHealingReport } from '../../processing/selfHealingQa';
 import { useAppStore } from '../../store/useAppStore';
 import {
@@ -105,6 +109,7 @@ export function ShipToGodotPanel() {
   } = useAppStore();
 
   const [selectedTemplate, setSelectedTemplate] = useState<GameKitTemplateId>('side-platformer');
+  const [rogueliteSeed, setRogueliteSeed] = useState<number>(42);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [deltaNotice, setDeltaNotice] = useState<string | null>(null);
   const [copiedCli, setCopiedCli] = useState(false);
@@ -187,6 +192,28 @@ export function ShipToGodotPanel() {
     };
   }, []);
 
+  const effectiveRooms = useMemo(() => {
+    if (selectedTemplate !== 'roguelite' || !activeProject) {
+      return rooms;
+    }
+    const firstMeta = rooms[0];
+    return generateSeededRogueliteRooms({
+      projectId: activeProject.id,
+      seed: rogueliteSeed,
+      roomCount: 3,
+      tileSizePx: firstMeta?.blueprint.tileSizePx ?? 32,
+      availableEntitySlugs: entities.map((e) => e.slug),
+      tileSetNodeId: firstMeta?.tileSetNodeId ?? null,
+      tileSetMode: firstMeta?.tileSetMode ?? 'blob47',
+      parallaxNodeId: firstMeta?.parallaxNodeId ?? null,
+    });
+  }, [selectedTemplate, activeProject, rogueliteSeed, entities, rooms]);
+
+  const rogueliteLayoutHash = useMemo(
+    () => (selectedTemplate === 'roguelite' ? computeRogueliteLayoutHash(effectiveRooms) : ''),
+    [selectedTemplate, effectiveRooms],
+  );
+
   useEffect(() => {
     if (!activeProject) {
       setGraphReport(null);
@@ -199,7 +226,7 @@ export function ShipToGodotPanel() {
       entities,
       spriteNodes,
       audioAssets,
-      rooms,
+      effectiveRooms,
       { gameKitTemplate: selectedTemplate },
     )
       .then((res) => {
@@ -215,7 +242,7 @@ export function ShipToGodotPanel() {
     return () => {
       cancelled = true;
     };
-  }, [activeProject, entities, spriteNodes, audioAssets, rooms, selectedTemplate]);
+  }, [activeProject, entities, spriteNodes, audioAssets, effectiveRooms, selectedTemplate]);
 
   const effectiveBundle = useMemo(
     () =>
@@ -301,13 +328,13 @@ export function ShipToGodotPanel() {
           entities,
           spriteNodes,
           audioAssets,
-          rooms,
+          effectiveRooms,
           { gameKitTemplate: selectedTemplate },
         ),
       ]);
       setGraphReport(validated.validation);
       const summary = runLocalPreFlightPlaytestAudit({
-        rooms,
+        rooms: effectiveRooms,
         gameDesignSpec: spec ?? null,
         graphValidation: validated.validation,
         ...(heroEntity?.playtestConfig
@@ -380,13 +407,13 @@ export function ShipToGodotPanel() {
           nextEntities,
           spriteNodes,
           audioAssets,
-          rooms,
+          effectiveRooms,
           { gameKitTemplate: selectedTemplate },
         ),
       ]);
       setGraphReport(validated.validation);
       const summary = runLocalPreFlightPlaytestAudit({
-        rooms,
+        rooms: effectiveRooms,
         gameDesignSpec: spec ?? null,
         graphValidation: validated.validation,
         playerPhysics: {
@@ -596,7 +623,7 @@ export function ShipToGodotPanel() {
         entities,
         spriteNodes,
         audioAssets,
-        rooms,
+        effectiveRooms,
         { gameKitTemplate: selectedTemplate },
       );
       setGraphReport(validation);
@@ -648,7 +675,7 @@ export function ShipToGodotPanel() {
         entities,
         spriteNodes,
         audioAssets,
-        rooms,
+        effectiveRooms,
         withGameKit ? { gameKitTemplate: selectedTemplate } : undefined,
       );
       setGraphReport(validation);
@@ -1061,6 +1088,29 @@ export function ShipToGodotPanel() {
                 );
               })}
             </div>
+            {selectedTemplate === 'roguelite' && (
+              <div className="mt-3 flex flex-wrap items-center gap-3 rounded border border-slate-800 bg-slate-900/70 p-2.5 text-xs text-slate-200">
+                <label className="flex items-center gap-2 font-medium">
+                  <span>Roguelite Dungeon Seed</span>
+                  <input
+                    type="number"
+                    data-testid="ship-roguelite-seed-input"
+                    value={rogueliteSeed}
+                    onChange={(e) => {
+                      const next = Number(e.target.value);
+                      setRogueliteSeed(Number.isFinite(next) ? Math.trunc(next) : 42);
+                    }}
+                    className="w-24 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white"
+                  />
+                </label>
+                <span
+                  data-testid="ship-roguelite-rooms-summary"
+                  className="text-[11px] text-emerald-300"
+                >
+                  {effectiveRooms.length} seeded procedural rooms · hash {rogueliteLayoutHash}
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Fix-It Cards + Self-Healing Pre-Flight */}

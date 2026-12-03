@@ -1,3 +1,5 @@
+import { exportComposableComponentLibraryFiles } from './godotComponentLibrary';
+
 export interface EntityAnimationClipSpec {
   readonly name: string;
   readonly frameCount: number;
@@ -48,60 +50,14 @@ function finiteFloat(v: number | undefined, fallback: number): string {
 }
 
 /**
- * Generates shared modular GDScript components (`HealthComponent.gd`, `StateMachine.gd`) used by
- * M50 turnkey entity `.tscn` scenes.
+ * Generates shared modular GDScript components + 12 headless component self-test `.tscn` scenes
+ * used by M50/M83 turnkey entity `.tscn` scenes.
  */
 export function exportEntityComponentScripts(): readonly {
   readonly relativePath: string;
   readonly content: string;
 }[] {
-  const healthGd = [
-    'extends Node',
-    'class_name HealthComponent',
-    '',
-    '@export var max_hp: float = 100.0',
-    'var current_hp: float = 100.0',
-    '',
-    'signal damaged(amount: float, remaining_hp: float)',
-    'signal died',
-    '',
-    'func _ready() -> void:',
-    '\tcurrent_hp = max_hp',
-    '',
-    'func take_damage(amount: float) -> void:',
-    '\tvar dmg := maxf(0.0, amount)',
-    '\tcurrent_hp = maxf(0.0, current_hp - dmg)',
-    '\tdamaged.emit(dmg, current_hp)',
-    '\tif current_hp <= 0.0:',
-    '\t\tdied.emit()',
-    '',
-  ].join('\n');
-
-  const stateMachineGd = [
-    'extends Node',
-    'class_name NibgridStateMachine',
-    '',
-    '@export var initial_state: StringName = &"Idle"',
-    'var current_state: StringName = &"Idle"',
-    '',
-    'signal state_changed(prev_state: StringName, next_state: StringName)',
-    '',
-    'func _ready() -> void:',
-    '\tcurrent_state = initial_state',
-    '',
-    'func transition_to(next_state: StringName) -> void:',
-    '\tif current_state == next_state:',
-    '\t\treturn',
-    '\tvar prev := current_state',
-    '\tcurrent_state = next_state',
-    '\tstate_changed.emit(prev, next_state)',
-    '',
-  ].join('\n');
-
-  return [
-    { relativePath: 'scripts/components/HealthComponent.gd', content: healthGd },
-    { relativePath: 'scripts/components/StateMachine.gd', content: stateMachineGd },
-  ];
+  return exportComposableComponentLibraryFiles();
 }
 
 /**
@@ -129,8 +85,39 @@ export function exportComposableEntityTscn(input: ComposableEntityInput): string
   const extResources: string[] = [
     '[ext_resource type="Script" path="res://scripts/components/HealthComponent.gd" id="1_health"]',
     '[ext_resource type="Script" path="res://scripts/components/StateMachine.gd" id="2_fsm"]',
+    '[ext_resource type="Script" path="res://scripts/components/HitboxHurtboxComponent.gd" id="3_combatbox"]',
   ];
-  let nextExt = 3;
+  let nextExt = 4;
+
+  let projectileExtId: string | null = null;
+  let screenShakeExtId: string | null = null;
+  let patrolAiExtId: string | null = null;
+  let chaseAiExtId: string | null = null;
+  let interactableExtId: string | null = null;
+  if (role === 'player') {
+    projectileExtId = `${nextExt++}_proj`;
+    extResources.push(
+      `[ext_resource type="Script" path="res://scripts/components/ProjectileComponent.gd" id="${projectileExtId}"]`,
+    );
+    screenShakeExtId = `${nextExt++}_shake`;
+    extResources.push(
+      `[ext_resource type="Script" path="res://scripts/components/ScreenShakeComponent.gd" id="${screenShakeExtId}"]`,
+    );
+  } else if (role === 'enemy') {
+    patrolAiExtId = `${nextExt++}_patrol`;
+    extResources.push(
+      `[ext_resource type="Script" path="res://scripts/components/PatrolAiComponent.gd" id="${patrolAiExtId}"]`,
+    );
+    chaseAiExtId = `${nextExt++}_chase`;
+    extResources.push(
+      `[ext_resource type="Script" path="res://scripts/components/ChaseAiComponent.gd" id="${chaseAiExtId}"]`,
+    );
+  } else if (role === 'npc') {
+    interactableExtId = `${nextExt++}_interact`;
+    extResources.push(
+      `[ext_resource type="Script" path="res://scripts/components/InteractableComponent.gd" id="${interactableExtId}"]`,
+    );
+  }
 
   const texResPath = input.canvasTextureResPath ?? input.spriteResPath;
   let texExtId: string | null = null;
@@ -355,6 +342,9 @@ export function exportComposableEntityTscn(input: ComposableEntityInput): string
     `max_hp = ${finiteFloat(maxHp, 100)}`,
     '',
     '[node name="HurtboxComponent" type="Area2D" parent="."]',
+    'script = ExtResource("3_combatbox")',
+    'role = "hurtbox"',
+    `faction = &"${role === 'player' ? 'player' : role === 'npc' ? 'neutral' : 'enemy'}"`,
     'collision_layer = 16',
     'collision_mask = 8',
     '',
@@ -362,12 +352,43 @@ export function exportComposableEntityTscn(input: ComposableEntityInput): string
     'shape = SubResource("BodyShape_1")',
     '',
     '[node name="HitboxComponent" type="Area2D" parent="."]',
+    'script = ExtResource("3_combatbox")',
+    'role = "hitbox"',
+    `damage = ${finiteFloat(input.attackDamage, 15)}`,
+    `faction = &"${role === 'player' ? 'player' : role === 'npc' ? 'neutral' : 'enemy'}"`,
     'collision_layer = 8',
     'collision_mask = 16',
     '',
     '[node name="HitShape" type="CollisionShape2D" parent="HitboxComponent"]',
     'disabled = true',
     'shape = SubResource("BodyShape_1")',
+    ...(projectileExtId && screenShakeExtId
+      ? [
+          '',
+          '[node name="ProjectileComponent" type="Node2D" parent="."]',
+          `script = ExtResource("${projectileExtId}")`,
+          '',
+          '[node name="ScreenShakeComponent" type="Node" parent="."]',
+          `script = ExtResource("${screenShakeExtId}")`,
+        ]
+      : []),
+    ...(patrolAiExtId && chaseAiExtId
+      ? [
+          '',
+          '[node name="PatrolAiComponent" type="Node" parent="."]',
+          `script = ExtResource("${patrolAiExtId}")`,
+          '',
+          '[node name="ChaseAiComponent" type="Node" parent="."]',
+          `script = ExtResource("${chaseAiExtId}")`,
+        ]
+      : []),
+    ...(interactableExtId
+      ? [
+          '',
+          '[node name="InteractableComponent" type="Node2D" parent="."]',
+          `script = ExtResource("${interactableExtId}")`,
+        ]
+      : []),
     '',
     '[node name="AudioStreamPlayer2D" type="AudioStreamPlayer2D" parent="."]',
     ...(audioExtId ? [`stream = ExtResource("${audioExtId}")`] : []),

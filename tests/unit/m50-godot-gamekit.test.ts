@@ -67,8 +67,8 @@ describe('M50: Turnkey Godot 4 GameKit, Composable Prefab & addons/nibgrid_sync 
       activeAttackFrames: [1, 2],
     });
 
-    // 1 header + 5 ext_resources + 5 sub_resources = 11
-    expect(tscn).toContain('[gd_scene load_steps=11 format=3]');
+    // 1 header + 8 ext_resources (Health, fsm, HitboxHurtbox, PatrolAi, ChaseAi, tex, mat, sfx) + 5 sub_resources = 14
+    expect(tscn).toContain('[gd_scene load_steps=14 format=3]');
     expect(tscn).toContain('type="CharacterBody2D"');
     expect(tscn).toContain('type="Sprite2D"');
     expect(tscn).toContain('type="LightOccluder2D"');

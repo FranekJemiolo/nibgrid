@@ -105,8 +105,8 @@ describe('M60–M64: Room NPC/Stat Binding, OptionsMenu/ExportPresets, 1-Click D
       ],
     });
 
-    // 1 header + 4 ext (Health, fsm, sfx, ctrl) + 7 sub (BodyShape, Occluder, 4 anims, AnimLib) = 12
-    expect(tscn).toContain('[gd_scene load_steps=12 format=3]');
+    // 1 header + 7 ext (Health, fsm, HitboxHurtbox, Projectile, ScreenShake, sfx, ctrl) + 7 sub (BodyShape, Occluder, 4 anims, AnimLib) = 15
+    expect(tscn).toContain('[gd_scene load_steps=15 format=3]');
     expect(tscn).toContain('&"idle": SubResource("Anim_idle")');
     expect(tscn).toContain('&"run": SubResource("Anim_run")');
     expect(tscn).toContain('&"attack": SubResource("Anim_attack")');

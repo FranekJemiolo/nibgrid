@@ -61,6 +61,22 @@ export const PlaytestReportSchema = z.object({
   jumpApexDeltaPx: z.number().nonnegative().optional(),
   audio_events: z.array(z.string()).default([]),
   roomRuns: z.array(BotRoomRunSchema).default([]),
+  componentSelfTests: z
+    .object({
+      passed: z.number().int().nonnegative(),
+      total: z.number().int().nonnegative(),
+      results: z
+        .array(
+          z.object({
+            scene: z.string(),
+            component: z.string().optional(),
+            ok: z.boolean(),
+            detail: z.string().optional(),
+          }),
+        )
+        .default([]),
+    })
+    .optional(),
   runtimeErrors: z.array(z.string()).default([]),
   stuckEvents: z.array(z.string()).default([]),
   warnings: z.array(z.string()).default([]),

@@ -261,13 +261,26 @@ export function draftGameDesignSpec(params: {
     params.genre ??
     (lower.includes('twin-stick') || lower.includes('twin stick') || lower.includes('arena shooter')
       ? 'twin-stick'
-      : lower.includes('cozy') || lower.includes('town')
-        ? 'cozy-rpg'
-        : lower.includes('top-down')
-          ? 'top-down-action'
-          : 'side-platformer');
+      : lower.includes('shmup') ||
+          lower.includes('shoot-em-up') ||
+          lower.includes('bullet hell') ||
+          lower.includes('starfighter')
+        ? 'shmup'
+        : lower.includes('roguelite') ||
+            lower.includes('roguelike') ||
+            lower.includes('procedural dungeon')
+          ? 'roguelite'
+          : lower.includes('metroidvania') ||
+              lower.includes('backtrack') ||
+              lower.includes('interconnected')
+            ? 'metroidvania'
+            : lower.includes('cozy') || lower.includes('town')
+              ? 'cozy-rpg'
+              : lower.includes('top-down')
+                ? 'top-down-action'
+                : 'side-platformer');
 
-  const isSide = genre === 'side-platformer';
+  const isSide = genre === 'side-platformer' || genre === 'metroidvania';
 
   const abilities: AbilitySpec[] = [
     {

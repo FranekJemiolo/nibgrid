@@ -95,7 +95,7 @@ function buildGddDraftPrompt(params: {
     'Design creative, domain-specific abilities (slug kinds and composable recipe archetypes: movement-burst | vertical-lift | projectile | melee-arc | defensive-ward | area-control | tether | summon),',
     'themed enemies (id, displayName, archetype, maxHp, moveSpeed, attackDamage, behaviorRecipe), multi-phase bossEncounters (1..5 phases with strictly decreasing hpThresholdRatio), progressionGates, introCutscene beats, and 3 adaptive musicStems (explore, combat, boss).',
     'Required top-level JSON keys:',
-    '{ "title": string, "genre": "side-platformer"|"top-down-action"|"cozy-rpg"|"twin-stick", "pitch": string, "coreLoop": string, "abilities": [...], "enemies": [...], "bossEncounters": [...], "progressionGates": [...], "musicStems": [...], "introCutscene": [...], "targetPlaytimeMinutes": number, "maxAcceptableDeathRate": number }',
+    `{ "title": string, "genre": ${CANONICAL_GENRES.map((g) => `"${g}"`).join('|')}, "pitch": string, "coreLoop": string, "abilities": [...], "enemies": [...], "bossEncounters": [...], "progressionGates": [...], "musicStems": [...], "introCutscene": [...], "targetPlaytimeMinutes": number, "maxAcceptableDeathRate": number }`,
   ].join('\n');
 }
 

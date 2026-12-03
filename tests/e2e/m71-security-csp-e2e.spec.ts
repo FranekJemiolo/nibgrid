@@ -104,7 +104,15 @@ test.describe('M71: Strict CSP, Vault Passphrase Encryption & Unified GenreSchem
       .getByTestId('director-genre-select')
       .locator('option')
       .evaluateAll((opts) => opts.map((o) => (o as HTMLOptionElement).value));
-    expect(genreValues).toEqual(['side-platformer', 'top-down-action', 'cozy-rpg', 'twin-stick']);
+    expect(genreValues).toEqual([
+      'side-platformer',
+      'top-down-action',
+      'cozy-rpg',
+      'metroidvania',
+      'twin-stick',
+      'roguelite',
+      'shmup',
+    ]);
 
     const postViolations = await page.evaluate(() => window.__cspViolations ?? []);
     expect(postViolations).toEqual([]);

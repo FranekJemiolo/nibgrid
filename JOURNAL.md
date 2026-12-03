@@ -1182,3 +1182,27 @@
 - `npm run export:demo-godot -- /tmp/crimson-whisker-godot`: passed (`168` files, `131` checked references, `0` broken references, `addons/nibgrid_autotest/bot_plans.json` emitted).
 - `npm run export:demo-godot -- /tmp/crimson-whisker-broken --break-bridge`: passed (`168` files, `131` checked references, `0` broken references, `broken_bridge_meta.json` emitted with `gapStartX: 8`, `gapEndX: 16`, `gapY: 13`).
 - Godot `4.3-stable` headless positive + negative `--break-bridge` checks queued via GitHub Actions `godot-headless-smoke` on push (note: Godot binary runs on GitHub Actions Linux runners, not locally on macOS).
+---
+
+## Milestone 83 (2026-12-03): Composable Component Library & 7-Genre GameKit Templates
+
+### Architectural Decisions & Trade-Offs
+
+- **12 Composable Godot 4.3+ Components & Headless Self-Test Scenes (`src/export/godotComponentLibrary.ts`, `src/export/godotPrefabBuilder.ts`, `src/export/godotRuntimeScripts.ts`):** Extracted reusable gameplay nodes (`HealthComponent`, `HitboxHurtboxComponent`, `ProjectileComponent`, `PatrolAiComponent`, `ChaseAiComponent`, `StateMachine`, `InteractableComponent`, `SpawnerComponent`, `CheckpointComponent`, `PickupComponent`, `CameraZoneComponent`, `ScreenShakeComponent`) under `scripts/components/` alongside 12 `tests/components/test_*.tscn` self-test scenes implementing `run_self_test() -> Dictionary`. Updated `exportComposableEntityTscn()` to attach `HitboxHurtboxComponent`, `ProjectileComponent`, `ScreenShakeComponent`, `PatrolAiComponent`, `ChaseAiComponent`, and `InteractableComponent` onto player, enemy, and NPC prefabs, and refactored `PlayerController.gd`, `EnemyAiController.gd`, and `NpcController.gd` to compose child component methods rather than duplicating inline logic.
+- **Unified 7-Genre GameKit Templates & Seeded Roguelite Room Generator (`src/domain/genre.ts`, `src/export/godotGameKitExporter.ts`, `src/domain/gameDesignSpec.ts`, `src/providers/gddArchitectAdapter.ts`, `src/processing/rogueliteRoomGenerator.ts`, `src/ui/export/ShipToGodotPanel.tsx`, `scripts/export-demo-godot.ts`):** Expanded `CANONICAL_GENRES`, `GenreSchema`, `GAMEKIT_TEMPLATES`, and `verify:parity` across **7** genres (`side-platformer`, `top-down-action`, `cozy-rpg`, `metroidvania`, `twin-stick`, `roguelite`, `shmup`). Implemented deterministic seeded room generation (`generateSeededRogueliteRooms` with `mulberry32` + `autoRepairRoomReachability`) surfaced via `ship-roguelite-seed-input` in **Ship to Godot** and `--template=<genre> --seed=<n>` in `export-demo-godot`.
+- **Component Self-Test Verification & 7-Template Bot Matrix (`src/export/godotBotPlaytesterExporter.ts`, `src/processing/playtestTriage.ts`, `.github/workflows/ci.yml`):** Upgraded `run_bot.gd` to run all 12 component self-test scenes (`componentSelfTests`) and execute 8-way top-down AI wall-slide steering (`_simulate_room_bot_topdown`) when `top_down_movement` is active, plus added a 7-template `godot-template-matrix` CI job verifying `--import --quit`, `--quit --check-only`, and `run_bot.gd` across all 7 templates.
+
+### Verification Results
+
+- `grep -rn "?key=" src packages --include="*.ts" --include="*.tsx"`: `0` matches.
+- `npm run format:check`: passed.
+- `npm run typecheck`: passed (`tsc --noEmit`, 0 errors).
+- `npm run lint`: passed (`eslint .`, 0 errors).
+- `npm run verify:parity`: passed (`verify-parity` `ok: true`, `tabCount: 21`, `studioToolCount: 13`, `mcpToolCount: 14`; `verify-routing` `ok: true`, `scannedFiles: 272`, `violations: []`).
+- `npm run test:unit`: passed (`114` test files, `398/398` tests passed, including `tests/unit/m83-components-and-templates.test.ts`).
+- `python3 -m unittest tests/unit/test_nibgrid_bridge.py -v`: passed (`6/6` tests).
+- `npm run test:e2e`: passed (`91/91` Chromium Playwright tests passed, including `tests/e2e/m83-components-templates-e2e.spec.ts` and updated `tests/e2e/m71-security-csp-e2e.spec.ts`).
+- `VITE_BASE_PATH=/nibgrid/ npm run build`: passed.
+- `npm run build:ext`: passed.
+- `export:demo-godot --template=<genre> --seed=42` across all 7 templates (`side-platformer`, `top-down-action`, `cozy-rpg`, `metroidvania`, `twin-stick`, `roguelite`, `shmup`): all `7/7` passed (`190` files each, `0` broken `res://` refs).
+- Godot `4.3-stable` 12-component self-tests & 7-template headless matrix queued via GitHub Actions `CI` (`godot-headless-smoke` + `godot-template-matrix`) on push.
