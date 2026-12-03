@@ -36,6 +36,7 @@ import {
   draftGameDesignSpecWithArchitect,
   proposeGddChangeRequest,
 } from '../../providers/gddArchitectAdapter';
+import { synthesizeCustomMechanicsForSpec } from '../../providers/directorMechanicsPipeline';
 import { getProviderForTask } from '../../providers/taskRouter';
 import {
   buildMockVerticalSliceBlueprint,
@@ -405,7 +406,18 @@ export function DirectorStudioView() {
         latencyMs: res.latencyMs,
         status: 'completed',
       });
-      const saved = await repository.saveGameDesignSpec(res.spec);
+      const mechSynth = await synthesizeCustomMechanicsForSpec({
+        spec: res.spec,
+        providers,
+        routingTable,
+        availability: providerAvailability,
+        overrideProviderId: selectedProviderId,
+        forceMock: tier === 'instant-draft',
+      });
+      if (mechSynth.fallbackNotice) {
+        setLastRoutingNotice(mechSynth.fallbackNotice);
+      }
+      const saved = await repository.saveGameDesignSpec(mechSynth.spec);
       setGameDesignSpec(saved);
       setGddUsedFallback(res.usedFallback);
       setPendingGddProposal(null);
@@ -458,27 +470,44 @@ export function DirectorStudioView() {
 
   const handleAcceptGddChange = async () => {
     if (!activeProject || !pendingGddProposal || isRunning) return;
-    const savedSpec = await repository.saveGameDesignSpec({
-      ...pendingGddProposal.proposedSpec,
-      updatedAt: Date.now(),
-    });
-    setGameDesignSpec(savedSpec);
-    setGddUsedFallback(pendingGddProposal.usedFallback);
-    setPendingGddProposal(null);
-    setChangeRequestInput('');
-
-    if (activeJob) {
-      const nextBlueprint = applyGddHashesToBlueprint(activeJob.blueprint, savedSpec);
-      const invalidated = invalidateStaleDagNodes(activeJob, nextBlueprint);
-      setActiveJob(invalidated);
-      await saveSliceJobRecord(invalidated);
-
-      const anchorApproved =
-        activeJob.status === 'completed' ||
-        activeJob.nodes.some((n) => n.id === 'golden_ref_hero' && n.status === 'done');
-      if (anchorApproved) {
-        await executeDag(invalidated, true);
+    setGddBusy(true);
+    try {
+      const mechSynth = await synthesizeCustomMechanicsForSpec({
+        spec: pendingGddProposal.proposedSpec,
+        providers,
+        routingTable,
+        availability: providerAvailability,
+        overrideProviderId: selectedProviderId,
+        forceMock: tier === 'instant-draft',
+        forceResynthesize: true,
+      });
+      if (mechSynth.fallbackNotice) {
+        setLastRoutingNotice(mechSynth.fallbackNotice);
       }
+      const savedSpec = await repository.saveGameDesignSpec({
+        ...mechSynth.spec,
+        updatedAt: Date.now(),
+      });
+      setGameDesignSpec(savedSpec);
+      setGddUsedFallback(pendingGddProposal.usedFallback);
+      setPendingGddProposal(null);
+      setChangeRequestInput('');
+
+      if (activeJob) {
+        const nextBlueprint = applyGddHashesToBlueprint(activeJob.blueprint, savedSpec);
+        const invalidated = invalidateStaleDagNodes(activeJob, nextBlueprint);
+        setActiveJob(invalidated);
+        await saveSliceJobRecord(invalidated);
+
+        const anchorApproved =
+          activeJob.status === 'completed' ||
+          activeJob.nodes.some((n) => n.id === 'golden_ref_hero' && n.status === 'done');
+        if (anchorApproved) {
+          await executeDag(invalidated, true);
+        }
+      }
+    } finally {
+      setGddBusy(false);
     }
   };
 
@@ -823,6 +852,39 @@ export function DirectorStudioView() {
                 </div>
               </div>
             </div>
+
+            {(gameDesignSpec.customMechanics?.length ?? 0) > 0 && (
+              <div
+                data-testid="director-custom-mechanics-panel"
+                className="rounded border border-indigo-500/30 bg-indigo-950/20 p-2.5 text-[11px] text-indigo-100"
+              >
+                <div className="font-semibold text-indigo-200">
+                  Custom Mechanics Synthesized ({gameDesignSpec.customMechanics.length})
+                </div>
+                <ul className="mt-1 space-y-1">
+                  {gameDesignSpec.customMechanics.map((mod) => (
+                    <li
+                      key={mod.abilityId}
+                      data-testid={`custom-mechanic-${mod.abilityId}`}
+                      className="rounded border border-indigo-500/20 bg-black/25 px-2 py-1"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono text-emerald-300">{mod.scriptRelativePath}</span>
+                        <span className="text-[10px] text-zinc-300">
+                          attempts: {mod.attempts} ·{' '}
+                          {mod.usedFallback ? 'fallback' : mod.providerIdUsed}
+                        </span>
+                      </div>
+                      {mod.repairLog.length > 0 && (
+                        <div className="mt-0.5 text-[10px] text-amber-300">
+                          {mod.repairLog.join(' | ')}
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             {/* M74: Diff-Based GDD Change Request */}
             <div className="flex flex-wrap items-center gap-2 rounded border border-[#2A2A2E] bg-[#121216] p-2.5">

@@ -1,5 +1,29 @@
-import type { AbilitySpec, BossEncounterSpec, GameDesignSpec } from '../domain/gameDesignSpec';
+import type {
+  AbilitySpec,
+  BossEncounterSpec,
+  CustomMechanicModule,
+  GameDesignSpec,
+} from '../domain/gameDesignSpec';
 import type { VirtualSyncFile } from './godotPrefabAssembler';
+
+function toAbilityPascal(raw: string): string {
+  const parts = raw
+    .split(/[^a-zA-Z0-9]+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length === 0) return 'Custom';
+  return parts.map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join('');
+}
+
+function toAbilitySlug(raw: string): string {
+  return (
+    raw
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '') || 'custom_ability'
+  );
+}
 
 function escapeGdString(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
@@ -449,7 +473,128 @@ export function exportInventoryQuestManagerGd(): string {
 }
 
 /**
- * Bundles every Milestone 66 modular mechanics, boss, mechanism, and EventBus script.
+ * Deterministic typed Godot 4.3+ script generator for open-ended / custom abilities
+ * (e.g. grappling hook / tether, charge slash, aura) with a runnable `run_self_test()`.
+ */
+export function buildDeterministicCustomAbilityGd(ability: AbilitySpec): string {
+  const pascal = toAbilityPascal(ability.id || ability.name);
+  const safeId = toAbilitySlug(ability.id || ability.name);
+  const cooldown = (ability.cooldownSec || 0.7).toFixed(2);
+  const strength = (ability.strength || 280).toFixed(1);
+  const isGrapple =
+    ability.kind.toLowerCase().includes('grapple') ||
+    ability.recipe?.archetype === 'tether' ||
+    ability.id.toLowerCase().includes('grapple');
+
+  if (isGrapple) {
+    return [
+      'extends NibgridAbilityModule',
+      `class_name Nibgrid${pascal}Ability`,
+      '',
+      `## Auto-generated deterministic Godot 4.3+ ability (${escapeGdString(ability.name)})`,
+      '@export var max_range_px: float = 240.0',
+      '@export var pull_speed_px: float = 340.0',
+      'var anchor_point: Vector2 = Vector2.ZERO',
+      'var is_latched: bool = false',
+      '',
+      'func _ready() -> void:',
+      `\tability_id = &"${safeId}"`,
+      `\tcooldown_sec = ${cooldown}`,
+      `\tstrength = ${strength}`,
+      '',
+      'func launch_grapple(actor: CharacterBody2D, target_pos: Vector2) -> bool:',
+      '\tif actor == null or actor.global_position.distance_to(target_pos) > max_range_px:',
+      '\t\treturn false',
+      '\tif not activate(actor):',
+      '\t\treturn false',
+      '\tanchor_point = target_pos',
+      '\tis_latched = true',
+      '\treturn true',
+      '',
+      'func release_grapple() -> void:',
+      '\tis_latched = false',
+      '',
+      'func tick(delta: float, actor: CharacterBody2D) -> void:',
+      '\tsuper.tick(delta, actor)',
+      '\tif is_latched and actor != null:',
+      '\t\tvar delta_pos: Vector2 = anchor_point - actor.global_position',
+      '\t\tif delta_pos.length() <= 12.0:',
+      '\t\t\tis_latched = false',
+      '\t\telse:',
+      '\t\t\tactor.velocity = delta_pos.normalized() * pull_speed_px',
+      '',
+      'func run_self_test() -> Dictionary:',
+      '\t_ready()',
+      '\t_cooldown_remaining = 0.0',
+      '\tvar actor := CharacterBody2D.new()',
+      '\tactor.global_position = Vector2.ZERO',
+      '\tvar latched: bool = launch_grapple(actor, Vector2(120.0, -40.0))',
+      '\ttick(0.016, actor)',
+      '\tvar moved_toward_anchor: bool = actor.velocity.x > 0.0 and actor.velocity.y < 0.0',
+      '\trelease_grapple()',
+      '\tvar detail_str: String = "latched=%s" % str(latched)',
+      '\tvar ok: bool = latched and moved_toward_anchor and (not is_latched)',
+      '\tactor.free()',
+      `\treturn { "ok": ok, "ability": "${safeId}", "detail": detail_str }`,
+      '',
+    ].join('\n');
+  }
+
+  return [
+    'extends NibgridAbilityModule',
+    `class_name Nibgrid${pascal}Ability`,
+    '',
+    `## Auto-generated deterministic Godot 4.3+ ability (${escapeGdString(ability.name)})`,
+    `@export var duration_sec: float = ${(ability.recipe?.durationSec ?? 0.35).toFixed(2)}`,
+    'var _active_timer: float = 0.0',
+    '',
+    'func _ready() -> void:',
+    `\tability_id = &"${safeId}"`,
+    `\tcooldown_sec = ${cooldown}`,
+    `\tstrength = ${strength}`,
+    '',
+    'func trigger(actor: CharacterBody2D) -> bool:',
+    '\tif not activate(actor):',
+    '\t\treturn false',
+    '\t_active_timer = duration_sec',
+    '\tif actor != null:',
+    '\t\tactor.velocity.x += strength * 0.25',
+    '\treturn true',
+    '',
+    'func tick(delta: float, actor: CharacterBody2D) -> void:',
+    '\tsuper.tick(delta, actor)',
+    '\t_active_timer = maxf(0.0, _active_timer - delta)',
+    '',
+    'func run_self_test() -> Dictionary:',
+    '\t_ready()',
+    '\t_cooldown_remaining = 0.0',
+    '\tvar actor := CharacterBody2D.new()',
+    '\tvar ok: bool = trigger(actor) and _active_timer > 0.0',
+    '\tactor.free()',
+    `\treturn { "ok": ok, "ability": "${safeId}", "detail": "triggered=%s" % str(ok) }`,
+    '',
+  ].join('\n');
+}
+
+/**
+ * Generates a headless `.tscn` self-test scene referencing a synthesized custom ability script.
+ */
+export function buildCustomAbilitySelfTestTscn(mod: CustomMechanicModule): string {
+  const pascal = toAbilityPascal(mod.abilityId || mod.abilityName);
+  return [
+    '[gd_scene load_steps=2 format=3]',
+    '',
+    `[ext_resource type="Script" path="res://${mod.scriptRelativePath}" id="1_ability"]`,
+    '',
+    `[node name="Test${pascal}Ability" type="Node"]`,
+    'script = ExtResource("1_ability")',
+    '',
+  ].join('\n');
+}
+
+/**
+ * Bundles every Milestone 66 / Milestone 84 modular mechanics, boss, mechanism, EventBus,
+ * and synthesized custom ability script + self-test `.tscn`.
  */
 export function assembleGodotMechanicsFiles(
   spec?: GameDesignSpec | null,
@@ -460,7 +605,7 @@ export function assembleGodotMechanicsFiles(
   const deflectSpec = spec?.abilities.find((a) => a.kind === 'deflect');
   const bossSpec = spec?.bossEncounters[0];
 
-  return [
+  const baseFiles: VirtualSyncFile[] = [
     { relativePath: 'scripts/core/EventBus.gd', content: exportEventBusGd() },
     { relativePath: 'scripts/abilities/AbilityModule.gd', content: exportAbilityModuleBaseGd() },
     { relativePath: 'scripts/abilities/DashAbility.gd', content: buildDashAbilityGd(dashSpec) },
@@ -483,4 +628,18 @@ export function assembleGodotMechanicsFiles(
       content: exportInventoryQuestManagerGd(),
     },
   ];
+
+  const customMods = spec?.customMechanics ?? [];
+  for (const mod of customMods) {
+    baseFiles.push({
+      relativePath: mod.scriptRelativePath,
+      content: mod.scriptContent,
+    });
+    baseFiles.push({
+      relativePath: mod.selfTestSceneRelativePath,
+      content: buildCustomAbilitySelfTestTscn(mod),
+    });
+  }
+
+  return baseFiles;
 }

@@ -140,6 +140,21 @@ export const MusicStemSpecSchema = z.object({
 });
 export type MusicStemSpec = z.infer<typeof MusicStemSpecSchema>;
 
+export const CustomMechanicModuleSchema = z.object({
+  abilityId: z.string().min(1),
+  abilityKind: z.string().min(1),
+  abilityName: z.string().min(1),
+  scriptRelativePath: z.string().min(1),
+  selfTestSceneRelativePath: z.string().min(1),
+  scriptContent: z.string().min(1),
+  attempts: z.number().int().min(1).default(1),
+  usedFallback: z.boolean().default(false),
+  providerIdUsed: z.string().min(1).default('offline-mock'),
+  repairLog: z.array(z.string()).default([]),
+  verifiedByGodot: z.boolean().default(false),
+});
+export type CustomMechanicModule = z.infer<typeof CustomMechanicModuleSchema>;
+
 export const GameDesignSpecSchema = z.object({
   version: z.literal(1).default(1),
   projectId: z.string().min(1),
@@ -148,6 +163,7 @@ export const GameDesignSpecSchema = z.object({
   pitch: z.string().min(1),
   coreLoop: z.string().min(1),
   abilities: z.array(AbilitySpecSchema).min(1),
+  customMechanics: z.array(CustomMechanicModuleSchema).default([]),
   enemies: z.array(EnemySpecSchema).default([]),
   bossEncounters: z.array(BossEncounterSpecSchema),
   progressionGates: z.array(ProgressionGateSpecSchema),

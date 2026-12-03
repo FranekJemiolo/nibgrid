@@ -1206,3 +1206,28 @@
 - `npm run build:ext`: passed.
 - `export:demo-godot --template=<genre> --seed=42` across all 7 templates (`side-platformer`, `top-down-action`, `cozy-rpg`, `metroidvania`, `twin-stick`, `roguelite`, `shmup`): all `7/7` passed (`190` files each, `0` broken `res://` refs).
 - Godot `4.3-stable` 12-component self-tests & 7-template headless matrix queued via GitHub Actions `CI` (`godot-headless-smoke` + `godot-template-matrix`) on push.
+---
+
+## Milestone 84 (2026-12-03): Mechanics-Coder Compile-Repair Loop (Wired In)
+
+### Architectural Decisions & Trade-Offs
+
+- **Schema, Custom Ability Emitter & Self-Test Scenes (`src/domain/gameDesignSpec.ts`, `src/export/godotMechanicsExporter.ts`):** Extended `GameDesignSpecSchema` with `customMechanics` (`CustomMechanicModuleSchema`), added `buildDeterministicCustomAbilityGd()` (`Nibgrid<Pascal>Ability` with `launch_grapple`, `release_grapple`, `tick`, and `run_self_test() -> Dictionary`) and `buildCustomAbilitySelfTestTscn()` (`res://tests/abilities/test_<slug>.tscn`), and updated `assembleGodotMechanicsFiles()` to emit every synthesized custom mechanic module alongside built-in abilities.
+- **Routed Compile-Repair Engine & Live Link Verifier (`src/providers/mechanicsCoderAdapter.ts`):** Routed non-mock mechanics synthesis through `getProviderForTask('mechanics-coder')` (Gemini & OpenAI-compatible). Enforced raw GDScript static syntax validation *before* regex normalization so deprecated Godot 3 syntax (`export var`, `yield(`, `KinematicBody2D`, `move_and_slide(args)`) fails Attempt 1 cleanly, records the error in `repairLog`, feeds diagnostics back into the next prompt up to 3 attempts, supports Live Link `script_error` compilation checks via `createLiveLinkCompileVerifier()`, and falls back cleanly (`usedFallback: true`) after `maxAttempts` failures.
+- **Wired Director Studio Pipeline, GameKit Sync & CI Verification (`src/providers/directorMechanicsPipeline.ts`, `src/ui/director/DirectorStudioView.tsx`, `src/providers/verticalSliceDirector.ts`, `src/export/godotBotPlaytesterExporter.ts`, `src/processing/playtestTriage.ts`, `scripts/export-demo-godot.ts`, `.github/workflows/ci.yml`):** Wired `synthesizeCustomMechanicsForSpec()` automatically into Director Studio GDD generation and change requests (`director-custom-mechanics-panel`) and into `collectVerticalSliceGodotSyncFiles()`. Updated `run_bot.gd` to discover and execute `res://tests/abilities/*.tscn` `run_self_test()` (`customAbilitySelfTests`), added `--with-grappling-hook` CLI verification (`custom_mechanics_report.json`), and added headless Godot 4.3 compilation + bot self-test verification to `.github/workflows/ci.yml`.
+
+### Verification Results
+
+- `grep -rn "?key=" src packages --include="*.ts" --include="*.tsx"`: `0` matches.
+- `grep -rn "synthesizeAndRepairMechanicModule" src/`: confirmed non-test production caller in `src/providers/directorMechanicsPipeline.ts`.
+- `npm run format:check`: passed.
+- `npm run typecheck`: passed (`tsc --noEmit`, 0 errors).
+- `npm run lint`: passed (`eslint .`, 0 errors).
+- `npm run verify:parity`: passed (`verify-parity` `ok: true`, `tabCount: 21`, `studioToolCount: 13`, `mcpToolCount: 14`; `verify-routing` `ok: true`, `scannedFiles: 273`, `violations: []`).
+- `npm run test:unit`: passed (`115` test files, `403/403` tests passed, including `tests/unit/m84-mechanics-compile-repair.test.ts` and `tests/unit/m66-mechanics-and-scenes.test.ts`).
+- `python3 -m unittest tests/unit/test_nibgrid_bridge.py -v`: passed (`6/6` tests).
+- `npm run test:e2e`: passed (`92/92` Chromium Playwright tests passed, including `tests/e2e/m84-mechanics-repair-e2e.spec.ts`).
+- `VITE_BASE_PATH=/nibgrid/ npm run build` & `npm run build:ext`: passed.
+- `npm run export:demo-godot -- /tmp/crimson-whisker-grapple --with-grappling-hook`: passed (`192` files, `checkedReferences: 153`, `brokenReferences: 0`; `custom_mechanics_report.json` recorded `synthesizedCount: 1`, `grappling_hook` `attempts: 2`, `usedFallback: false`, Attempt 1 static failure repaired on Attempt 2).
+- Godot `4.3-stable` grappling-hook compilation & `customAbilitySelfTests` headless bot execution queued via GitHub Actions `CI` (`godot-headless-smoke`) on push.
+

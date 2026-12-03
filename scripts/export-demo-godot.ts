@@ -15,11 +15,14 @@ import { GenreSchema, type GameGenre } from '../src/domain/genre.ts';
 import { breakBridgeInRoomBlueprint } from '../src/processing/playtestBotPlan.ts';
 import { generateSeededRogueliteRooms } from '../src/processing/rogueliteRoomGenerator.ts';
 import { computePlayerJumpEnvelope } from '../src/processing/sceneReachability.ts';
+import { synthesizeCustomMechanicsForSpec } from '../src/providers/directorMechanicsPipeline.ts';
+import { createRecordedGrapplingHookCandidateGenerator } from '../src/providers/mechanicsCoderAdapter.ts';
 import { seedCrimsonWhiskerDemoProject } from '../src/sync/demoProjectSeeder.ts';
 import { collectAndValidateProjectGodotSyncFiles } from '../src/sync/fsaaSyncEngine.ts';
 import { virtualFileToBytes } from '../src/sync/syncDiff.ts';
 
 const breakBridgeFlag = process.argv.includes('--break-bridge');
+const withGrapplingHookFlag = process.argv.includes('--with-grappling-hook');
 const templateArg = process.argv.find((a) => a.startsWith('--template='))?.split('=')[1];
 const template: GameGenre = templateArg ? GenreSchema.parse(templateArg) : 'side-platformer';
 const seedArg = process.argv.find((a) => a.startsWith('--seed='))?.split('=')[1];
@@ -47,12 +50,58 @@ try {
 
   let rooms = initialRooms;
   const spec = await repo.getGameDesignSpec(project.id);
-  if (spec && spec.genre !== template) {
-    await repo.saveGameDesignSpec({
-      ...spec,
-      genre: template,
-      updatedAt: Date.now(),
-    });
+  let customMechanicsReport: unknown = null;
+  if (spec) {
+    let workingSpec = spec.genre !== template ? { ...spec, genre: template } : spec;
+    if (withGrapplingHookFlag) {
+      const hasGrapple = workingSpec.abilities.some((a) => a.id === 'grappling_hook');
+      const abilities = hasGrapple
+        ? workingSpec.abilities
+        : [
+            ...workingSpec.abilities,
+            {
+              id: 'grappling_hook',
+              name: 'Grappling Hook',
+              kind: 'grapple',
+              cooldownSec: 0.65,
+              strength: 340,
+              enabled: true,
+              description: 'Tether grapple that latches onto anchor points and reels the hero in.',
+              recipe: {
+                archetype: 'tether' as const,
+                triggerInput: 'dash',
+                durationSec: 0.45,
+                parameters: { maxRangePx: 240, pullSpeedPx: 340 },
+              },
+            },
+          ];
+      const synth = await synthesizeCustomMechanicsForSpec({
+        spec: { ...workingSpec, abilities, updatedAt: Date.now() },
+        forceResynthesize: true,
+        generateCandidateForAbility: (abilityId) =>
+          abilityId === 'grappling_hook'
+            ? createRecordedGrapplingHookCandidateGenerator()
+            : undefined,
+      });
+      workingSpec = synth.spec;
+      customMechanicsReport = {
+        synthesizedCount: synth.synthesizedModules.length,
+        modules: synth.synthesizedModules.map((m) => ({
+          abilityId: m.abilityId,
+          scriptRelativePath: m.scriptRelativePath,
+          selfTestSceneRelativePath: m.selfTestSceneRelativePath,
+          attempts: m.attempts,
+          usedFallback: m.usedFallback,
+          repairLog: m.repairLog,
+        })),
+      };
+    }
+    if (workingSpec !== spec) {
+      await repo.saveGameDesignSpec({
+        ...workingSpec,
+        updatedAt: Date.now(),
+      });
+    }
   }
 
   if (template === 'roguelite') {
@@ -138,6 +187,12 @@ try {
       writeFileSync(
         resolve(outDir, 'broken_bridge_meta.json'),
         `${JSON.stringify(brokenBridgeMeta, null, 2)}\n`,
+      );
+    }
+    if (customMechanicsReport) {
+      writeFileSync(
+        resolve(outDir, 'custom_mechanics_report.json'),
+        `${JSON.stringify(customMechanicsReport, null, 2)}\n`,
       );
     }
 

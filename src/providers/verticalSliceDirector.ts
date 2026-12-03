@@ -43,6 +43,8 @@ import type { SliceDagNode, SliceJobRecord, SliceNodeExecutor } from '../process
 import { generateMockRoomBlueprint, generateRoomBlueprint } from './roomPrototyperAdapter';
 import { createDefaultGameDataRegistry, GameDataRegistrySchema } from '../data/gameDataSchemas';
 import { createDefaultProjectNarrative } from '../narrative/dialogueSchemas';
+import { synthesizeCustomMechanicsForSpec } from './directorMechanicsPipeline';
+import { isCustomAbilityNeedingSynthesis } from './mechanicsCoderAdapter';
 import { bakeProceduralUiKit } from '../processing/uiKitCore';
 import {
   VERTICAL_SLICE_GEMINI_RESPONSE_SCHEMA,
@@ -1108,6 +1110,21 @@ export async function collectVerticalSliceGodotSyncFiles(
 
   if (isFullGame) {
     const templateId = job.blueprint.genre;
+    const gddSpec = await repo.getGameDesignSpec(project.id);
+    if (gddSpec) {
+      const existingIds = new Set((gddSpec.customMechanics ?? []).map((m) => m.abilityId));
+      const missingCustom = gddSpec.abilities.some(
+        (ab) => isCustomAbilityNeedingSynthesis(ab) && !existingIds.has(ab.id),
+      );
+      if (missingCustom) {
+        const providers = await repo.listProviderConfigs();
+        const synth = await synthesizeCustomMechanicsForSpec({
+          spec: gddSpec,
+          providers,
+        });
+        await repo.saveGameDesignSpec(synth.spec);
+      }
+    }
     const fullFiles = await collectProjectGodotSyncFiles(
       database,
       project,

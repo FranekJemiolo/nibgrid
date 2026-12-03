@@ -77,6 +77,22 @@ export const PlaytestReportSchema = z.object({
         .default([]),
     })
     .optional(),
+  customAbilitySelfTests: z
+    .object({
+      passed: z.number().int().nonnegative(),
+      total: z.number().int().nonnegative(),
+      results: z
+        .array(
+          z.object({
+            scene: z.string(),
+            ability: z.string().optional(),
+            ok: z.boolean(),
+            detail: z.string().optional(),
+          }),
+        )
+        .default([]),
+    })
+    .optional(),
   runtimeErrors: z.array(z.string()).default([]),
   stuckEvents: z.array(z.string()).default([]),
   warnings: z.array(z.string()).default([]),
