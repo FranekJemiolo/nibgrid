@@ -65,6 +65,7 @@ import { buildFixItCards } from '../audit/fixItEngine';
 import { GameFeelTuningPanel } from '../entities/GameFeelTuningPanel';
 import { ContextualInspector } from '../layout/ContextualInspector';
 import { GamePipelineRibbon } from '../layout/GamePipelineRibbon';
+import { GameReadinessCard } from './GameReadinessCard';
 import { WebPlayPreviewPanel } from './WebPlayPreviewPanel';
 
 const AUTOSYNC_STORAGE_KEY = 'nibgrid.autoSync';
@@ -846,6 +847,8 @@ export function ShipToGodotPanel() {
       </div>
 
       <GamePipelineRibbon currentStageId="ship" />
+
+      <GameReadinessCard graphReport={graphReport} localAuditSummary={auditSummary} />
 
       {statusNotice && (
         <div

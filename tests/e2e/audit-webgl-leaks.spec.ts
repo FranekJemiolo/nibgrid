@@ -65,6 +65,7 @@ test.describe('Post-M11 Audit Phase 1: WebGL2 Context-Loss, Recovery & Leak Prev
     });
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
+    await page.addInitScript(() => window.localStorage.setItem('nibgrid.uxMode', 'pro'));
     await page.goto('/');
 
     // Create project, upload fixture, generate 1 sprite variant, and enter Inspector

@@ -1,4 +1,5 @@
-import { Sliders, Sparkles, Terminal } from 'lucide-react';
+import { useState } from 'react';
+import { Sliders, Sparkles, Terminal, Wrench } from 'lucide-react';
 import {
   CURATED_CREATOR_PRESETS,
   useUxModeStore,
@@ -6,6 +7,7 @@ import {
   type ProTechnicalDefaults,
 } from '../../state/uxModeStore';
 import { useAppStore } from '../../store/useAppStore';
+import { SPECIALIST_WORKSHOP_FIXIT_LINKS } from '../inspector/workspaceTabs';
 
 const PRESET_PRO_DEFAULTS: Record<CreatorPresetMeta['id'], ProTechnicalDefaults> = {
   'crisp-16bit': { sobelBevelStrength: 2.0, rdpEpsilonPx: 1.25 },
@@ -29,7 +31,12 @@ export function ContextualInspector() {
     setProDefaults,
   } = useUxModeStore();
   const activeProject = useAppStore((s) => s.activeProject);
+  const spriteNodes = useAppStore((s) => s.spriteNodes);
+  const navigate = useAppStore((s) => s.navigate);
   const patchActiveArtBible = useAppStore((s) => s.patchActiveArtBible);
+  const [fixItLinksOpen, setFixItLinksOpen] = useState(true);
+
+  const primarySpriteNodeId = spriteNodes[0]?.id;
 
   const handleSelectPreset = (preset: CreatorPresetMeta) => {
     setActivePresetId(preset.id);
@@ -168,6 +175,59 @@ export function ContextualInspector() {
           >
             Schema: GameDataRegistry v1 · EntityDefinition v3 · NarrativeBundle v1
           </div>
+        </div>
+      )}
+
+      {activeProject && (
+        <div
+          data-testid="contextual-fixit-workshops"
+          className="flex flex-col gap-2 border-t border-slate-800 pt-2.5"
+        >
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-1.5 text-[10px] font-semibold tracking-wider text-slate-300 uppercase">
+              <Wrench className="h-3 w-3 text-amber-300" />
+              <span>
+                Contextual Fix-It Workshop Links ({SPECIALIST_WORKSHOP_FIXIT_LINKS.length})
+              </span>
+            </div>
+            <button
+              type="button"
+              data-testid="contextual-fixit-workshops-toggle"
+              onClick={() => setFixItLinksOpen((open) => !open)}
+              className="text-[10px] text-indigo-300 underline hover:text-white"
+            >
+              {fixItLinksOpen ? 'Hide' : 'Show'}
+            </button>
+          </div>
+          {fixItLinksOpen &&
+            (primarySpriteNodeId ? (
+              <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+                {SPECIALIST_WORKSHOP_FIXIT_LINKS.map((link) => (
+                  <button
+                    key={link.tab}
+                    type="button"
+                    data-testid={link.testId}
+                    title={link.reason}
+                    onClick={() =>
+                      void navigate({
+                        screen: 'inspector',
+                        projectId: activeProject.id,
+                        nodeId: primarySpriteNodeId,
+                        initialTab: link.tab,
+                      })
+                    }
+                    className="flex items-center justify-between gap-1.5 rounded border border-slate-800 bg-slate-900/70 px-2 py-1 text-left text-[11px] text-slate-300 hover:border-amber-400/50 hover:text-white"
+                  >
+                    <span className="truncate">{link.workshopLabel}</span>
+                    <span className="shrink-0 font-mono text-[10px] text-amber-300">Fix it →</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="text-[11px] text-slate-500">
+                Generate or seed a sprite first to launch specialist Fix-It workshops.
+              </p>
+            ))}
         </div>
       )}
     </aside>

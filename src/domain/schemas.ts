@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { GameReadinessSnapshotSchema } from './gameReadiness';
 import { ContourTimbrePatchSchema } from '../audio/contourPatchSchema';
 import { EncryptedSecretEnvelopeSchema } from '../providers/vaultCrypto';
 import { pickUiKitColorsFromPalette } from '../processing/uiKitCore';
@@ -809,6 +810,7 @@ export const ProjectSchema = z.object({
   name: z.string().trim().min(1, 'Project name is required').max(120),
   artBible: ArtBibleSchema,
   audioBindings: AudioBindingsSchema.optional(),
+  readinessSnapshot: GameReadinessSnapshotSchema.optional(),
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
 });

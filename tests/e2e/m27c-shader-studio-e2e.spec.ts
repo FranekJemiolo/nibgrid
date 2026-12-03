@@ -53,6 +53,7 @@ test.describe('M27C: Godot 4 Shader Studio (Screen 4N)', () => {
     });
 
     await page.setViewportSize({ width: 1440, height: 900 });
+    await page.addInitScript(() => window.localStorage.setItem('nibgrid.uxMode', 'pro'));
     await page.goto('/');
 
     // Configure Gemini provider in Vault

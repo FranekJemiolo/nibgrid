@@ -113,6 +113,7 @@ test.describe('M35C: Godot 4 TileMapLayer Room & Encounter Prototyper (Screen 4P
     });
 
     await page.setViewportSize({ width: 1440, height: 900 });
+    await page.addInitScript(() => window.localStorage.setItem('nibgrid.uxMode', 'pro'));
     await page.goto('/');
 
     // 1. Add Gemini Provider in Vault

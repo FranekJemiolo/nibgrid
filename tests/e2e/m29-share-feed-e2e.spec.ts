@@ -15,6 +15,7 @@ test.describe('M29: Zero-Server #share= Recipe Links & Static Pack Feeds', () =>
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
     await page.setViewportSize({ width: 1440, height: 900 });
+    await page.addInitScript(() => window.localStorage.setItem('nibgrid.uxMode', 'pro'));
     await page.goto('/');
 
     // 1. Create a project -> generate sprite -> open Shader Studio -> generate #share= link

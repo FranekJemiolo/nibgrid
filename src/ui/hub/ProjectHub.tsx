@@ -10,6 +10,7 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  Wand2,
 } from 'lucide-react';
 import { db } from '../../db/database';
 import { triggerBlobDownload } from '../../export/zipPackager';
@@ -30,8 +31,15 @@ const ART_MODE_LABELS: Record<string, string> = {
 };
 
 export function ProjectHub() {
-  const { projects, createProject, deleteProject, navigate, refreshProjects, setP2pOpen } =
-    useAppStore();
+  const {
+    projects,
+    createProject,
+    deleteProject,
+    navigate,
+    refreshProjects,
+    setP2pOpen,
+    setWizardOpen,
+  } = useAppStore();
   const [newName, setNewName] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [hubNotice, setHubNotice] = useState<string | null>(null);
@@ -162,6 +170,16 @@ export function ProjectHub() {
             </button>
             <button
               type="button"
+              data-testid="hub-guided-wizard-btn"
+              disabled={isCreating}
+              onClick={() => setWizardOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-md bg-indigo-500/20 px-3.5 py-2 text-sm font-semibold text-indigo-200 ring-1 ring-indigo-400/50 hover:bg-indigo-500/30 disabled:opacity-50"
+            >
+              <Wand2 className="h-4 w-4" />
+              Guided Game Wizard
+            </button>
+            <button
+              type="button"
               data-testid="hub-director-studio-btn"
               disabled={isCreating}
               onClick={() => void handleCreateDirectorProject()}
@@ -228,6 +246,15 @@ export function ProjectHub() {
             Create your first project above to configure its Art Bible style lock and turn sketches
             into consistent 2D game sprites.
           </p>
+          <button
+            type="button"
+            data-testid="hub-empty-guided-wizard-btn"
+            onClick={() => setWizardOpen(true)}
+            className="mt-4 inline-flex items-center gap-2 rounded-md bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
+          >
+            <Wand2 className="h-4 w-4" />
+            Start Guided Game Wizard
+          </button>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">

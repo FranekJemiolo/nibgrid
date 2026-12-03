@@ -77,6 +77,7 @@ test.describe('M34C: 2D Stick-Figure Pose Keyframer Workshop (Screen 4O)', () =>
     });
 
     await page.setViewportSize({ width: 1280, height: 800 });
+    await page.addInitScript(() => window.localStorage.setItem('nibgrid.uxMode', 'pro'));
     await page.goto('/');
 
     // Configure Gemini provider key in Provider Vault

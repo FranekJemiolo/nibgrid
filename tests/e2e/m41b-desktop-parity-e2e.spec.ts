@@ -121,6 +121,7 @@ async function runCoreParityFlow(
   }
 
   await page.setViewportSize({ width: 1280, height: 800 });
+  await page.addInitScript(() => window.localStorage.setItem('nibgrid.uxMode', 'pro'));
   await page.goto('/');
 
   // 1. Project & Sprite Studio generation

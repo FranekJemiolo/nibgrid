@@ -59,6 +59,7 @@ test.describe('M13 1x Game Scale Sandbox (Screen 4F)', () => {
       };
     });
 
+    await page.addInitScript(() => window.localStorage.setItem('nibgrid.uxMode', 'pro'));
     await page.goto('/');
 
     await page.getByTestId('new-project-name').fill('M13 Sandbox Hero');

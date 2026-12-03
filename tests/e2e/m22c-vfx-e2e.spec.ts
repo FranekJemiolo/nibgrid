@@ -18,6 +18,7 @@ test.describe('M22C: 2D VFX Flipbook & Particle Sheet Baker (Screen 4K)', () => 
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
     await page.setViewportSize({ width: 1280, height: 800 });
+    await page.addInitScript(() => window.localStorage.setItem('nibgrid.uxMode', 'pro'));
     await page.goto('/');
 
     await page.getByTestId('new-project-name').fill('M22C VFX Burst');

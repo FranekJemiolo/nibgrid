@@ -21,6 +21,7 @@ import {
   Rocket,
   ShieldCheck,
   Sparkles,
+  Wand2,
 } from 'lucide-react';
 import { useUxModeStore } from './state/uxModeStore';
 import { WORKSPACE_SHELL_ITEMS, resolveWorkspaceForScreen } from './ui/layout/workspaceShell';
@@ -51,6 +52,7 @@ import { DataFoundryPanel } from './ui/data/DataFoundryPanel';
 import { DirectorStudioView } from './ui/director/DirectorStudioView';
 import { DialogueLocalizationPanel } from './ui/narrative/DialogueLocalizationPanel';
 import { ShipToGodotPanel } from './ui/export/ShipToGodotPanel';
+import { GuidedGameWizard } from './ui/wizard/GuidedGameWizard';
 
 export function App() {
   const {
@@ -71,6 +73,7 @@ export function App() {
     setVaultOpen,
     setP2pOpen,
     setAutopilotOpen,
+    setWizardOpen,
     setComposerOpen,
     setModelSettingsOpen,
     setInstallDesktopOpen,
@@ -297,6 +300,17 @@ export function App() {
 
           <button
             type="button"
+            data-testid="nav-guided-wizard-btn"
+            onClick={() => setWizardOpen(true)}
+            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-indigo-500/40 bg-indigo-500/15 px-2.5 py-1 text-xs font-semibold text-indigo-200 hover:bg-indigo-500/25"
+            title="Guided Game Wizard (Pitch -> Style -> Hero -> World -> Playtest -> Ship)"
+          >
+            <Wand2 className="h-3.5 w-3.5" />
+            Game Wizard
+          </button>
+
+          <button
+            type="button"
             data-testid="nav-vertical-slice-btn"
             onClick={() => setAutopilotOpen(true)}
             className="inline-flex shrink-0 items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-300 hover:bg-amber-500/20"
@@ -430,11 +444,28 @@ export function App() {
               );
             })}
           </div>
-          <span className="text-[11px] text-slate-400">
-            {uxMode === 'creator'
-              ? 'Creator Mode · Curated Presets Active'
-              : 'Pro Mode · Full M0–M55 Controls Visible'}
-          </span>
+          <div className="flex items-center gap-2">
+            {activeProject.readinessSnapshot && (
+              <button
+                type="button"
+                data-testid="header-readiness-badge"
+                onClick={() => void navigate({ screen: 'ship', projectId: activeProject.id })}
+                className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold ${
+                  activeProject.readinessSnapshot.isShipReady
+                    ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40'
+                    : 'bg-indigo-500/15 text-indigo-200 ring-1 ring-indigo-500/35'
+                }`}
+                title="View Game Readiness Score breakdown in Ship to Godot"
+              >
+                Readiness: {activeProject.readinessSnapshot.score}%
+              </button>
+            )}
+            <span className="text-[11px] text-slate-400">
+              {uxMode === 'creator'
+                ? 'Creator Mode · Curated Presets Active'
+                : 'Pro Mode · Full M0–M55 Controls Visible'}
+            </span>
+          </div>
         </div>
       )}
 
@@ -523,6 +554,7 @@ export function App() {
       <ModelProvidersPanel />
       <InstallDesktopModal />
       <P2pTransferModal open={p2pOpen} onClose={() => setP2pOpen(false)} />
+      <GuidedGameWizard />
       <VerticalSliceWizard />
       <AssetComposerRail />
       <InlineCanvasCommand />

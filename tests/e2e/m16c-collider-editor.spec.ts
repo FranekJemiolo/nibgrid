@@ -7,6 +7,7 @@ import { AssetRecipeSchema } from '../../src/export/recipeBuilder';
 const RAW_SKETCH_FIXTURE = resolve(process.cwd(), 'tests/e2e/fixtures/raw-sketch.png');
 
 async function setup64x64SpriteColliderTab(page: Page, projectName: string): Promise<void> {
+  await page.addInitScript(() => window.localStorage.setItem('nibgrid.uxMode', 'pro'));
   await page.goto('/');
   await page.getByTestId('new-project-name').fill(projectName);
   await page.getByTestId('create-project-btn').click();

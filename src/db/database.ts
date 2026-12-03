@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie';
+import type { GameReadinessSnapshot } from '../domain/gameReadiness';
 import {
   buildArtBibleVaultItem,
   buildBmfontVaultItem,
@@ -607,7 +608,12 @@ export class NibgridRepository {
 
   async updateProjectMeta(
     projectId: string,
-    updates: { name?: string; artBible?: ArtBible; audioBindings?: AudioBindings },
+    updates: {
+      name?: string;
+      artBible?: ArtBible;
+      audioBindings?: AudioBindings;
+      readinessSnapshot?: GameReadinessSnapshot;
+    },
   ): Promise<Project> {
     const existing = await this.getProject(projectId);
     if (!existing) {
@@ -622,6 +628,10 @@ export class NibgridRepository {
         updates.audioBindings !== undefined
           ? AudioBindingsSchema.parse(updates.audioBindings)
           : existing.audioBindings,
+      readinessSnapshot:
+        updates.readinessSnapshot !== undefined
+          ? updates.readinessSnapshot
+          : existing.readinessSnapshot,
       updatedAt: nowIso(),
     });
 

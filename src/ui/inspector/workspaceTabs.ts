@@ -1,4 +1,5 @@
 import type { AssetClass, SpriteNode } from '../../domain/schemas';
+import type { UxMode } from '../../state/uxModeStore';
 import type { InspectorTab } from '../../store/useAppStore';
 
 export interface InspectorTabMeta {
@@ -161,6 +162,153 @@ export const ALL_INSPECTOR_TABS: readonly InspectorTab[] = [
   'turnaround',
 ];
 
+export const CREATOR_ESSENTIAL_INSPECTOR_TABS: readonly InspectorTab[] = [
+  'postprocess',
+  'room',
+  'ship-godot',
+];
+
+export const SPECIALIST_WORKSHOP_TABS: readonly InspectorTab[] = ALL_INSPECTOR_TABS.filter(
+  (tab) => !CREATOR_ESSENTIAL_INSPECTOR_TABS.includes(tab),
+);
+
+export interface SpecialistWorkshopFixItLink {
+  readonly tab: InspectorTab;
+  readonly testId: string;
+  readonly workshopLabel: string;
+  readonly fixLabel: string;
+  readonly reason: string;
+}
+
+export const SPECIALIST_WORKSHOP_FIXIT_LINKS: readonly SpecialistWorkshopFixItLink[] = [
+  {
+    tab: 'normal',
+    testId: 'fixit-workshop-link-normal',
+    workshopLabel: '2D Lighting & Normal Map',
+    fixLabel: 'Fix it: 2D Lighting & Normal Map',
+    reason: 'Adjust Sobel bevel depth or inspect Godot PointLight2D normal baking.',
+  },
+  {
+    tab: 'puppet',
+    testId: 'fixit-workshop-link-puppet',
+    workshopLabel: 'Puppet Warp Animator',
+    fixLabel: 'Fix it: Puppet Warp Animator',
+    reason: 'Refine pin-deformed MLS animation frames and loop timing.',
+  },
+  {
+    tab: 'pose',
+    testId: 'fixit-workshop-link-pose',
+    workshopLabel: 'Pose Keyframer (AI)',
+    fixLabel: 'Fix it: Pose Keyframer (AI)',
+    reason: 'Adjust OpenPose skeleton rigs for multi-frame character poses.',
+  },
+  {
+    tab: 'sockets',
+    testId: 'fixit-workshop-link-sockets',
+    workshopLabel: 'Attachment Sockets',
+    fixLabel: 'Fix it: Attachment Sockets',
+    reason: 'Align weapon_hand, muzzle, or lantern Marker2D attachment points.',
+  },
+  {
+    tab: 'vfx-baker',
+    testId: 'fixit-workshop-link-vfx-baker',
+    workshopLabel: 'VFX Baker',
+    fixLabel: 'Fix it: VFX Baker',
+    reason: 'Tune procedural explosion, dash dust, and spark flipbooks.',
+  },
+  {
+    tab: 'tile-slice',
+    testId: 'fixit-workshop-link-tile-slice',
+    workshopLabel: 'Tile & 9-Slice',
+    fixLabel: 'Fix it: Tile & 9-Slice',
+    reason: 'Fix 9-slice HUD borders or slice sprite sheets.',
+  },
+  {
+    tab: 'autotile',
+    testId: 'fixit-workshop-link-autotile',
+    workshopLabel: 'Auto-Tile',
+    fixLabel: 'Fix it: Auto-Tile',
+    reason: 'Repair 16-tile or 47-tile Godot 4 TerrainSet bitmasks.',
+  },
+  {
+    tab: 'parallax',
+    testId: 'fixit-workshop-link-parallax',
+    workshopLabel: 'Parallax BG',
+    fixLabel: 'Fix it: Parallax BG',
+    reason: 'Layer sky, midground, and foreground horizontal wrap speeds.',
+  },
+  {
+    tab: 'world-map',
+    testId: 'fixit-workshop-link-world-map',
+    workshopLabel: 'World Map & Softlock Auditor',
+    fixLabel: 'Fix it: World Map & Softlock Auditor',
+    reason: 'Resolve one-way room softlock traps and progression gates.',
+  },
+  {
+    tab: 'data-foundry',
+    testId: 'fixit-workshop-link-data-foundry',
+    workshopLabel: 'Game Data Foundry & Balance Lab',
+    fixLabel: 'Fix it: Game Data Foundry & Balance Lab',
+    reason: 'Balance enemy HP/DPS curves via Monte Carlo simulation.',
+  },
+  {
+    tab: 'dialogue-l10n',
+    testId: 'fixit-workshop-link-dialogue-l10n',
+    workshopLabel: 'Dialogue & Localization Studio',
+    fixLabel: 'Fix it: Dialogue & Localization Studio',
+    reason: 'Fix missing translations or inspect branching NPC trees.',
+  },
+  {
+    tab: 'bmfont',
+    testId: 'fixit-workshop-link-bmfont',
+    workshopLabel: 'Bitmap Font',
+    fixLabel: 'Fix it: Bitmap Font',
+    reason: 'Bake missing Unicode glyphs into the Godot .fnt atlas.',
+  },
+  {
+    tab: 'uikit',
+    testId: 'fixit-workshop-link-uikit',
+    workshopLabel: 'Godot 4 UI Kit & Theme',
+    fixLabel: 'Fix it: Godot 4 UI Kit & Theme',
+    reason: 'Customize StyleBoxTexture themes for buttons and panels.',
+  },
+  {
+    tab: 'palette-lut',
+    testId: 'fixit-workshop-link-palette-lut',
+    workshopLabel: 'Palette-Swap & LUT',
+    fixLabel: 'Fix it: Palette-Swap & LUT',
+    reason: 'Snap off-palette pixels or author 4x4 Godot color LUT variants.',
+  },
+  {
+    tab: 'collider',
+    testId: 'fixit-workshop-link-collider',
+    workshopLabel: 'Collider & Hitbox',
+    fixLabel: 'Fix it: Collider & Hitbox',
+    reason: 'Tune RDP collision hull simplify epsilon and Hitbox2D bounds.',
+  },
+  {
+    tab: 'sandbox',
+    testId: 'fixit-workshop-link-sandbox',
+    workshopLabel: 'Game Sandbox',
+    fixLabel: 'Fix it: Game Sandbox',
+    reason: 'Playtest physics, coyote jump timing, and hitboxes in Canvas2D.',
+  },
+  {
+    tab: 'shader',
+    testId: 'fixit-workshop-link-shader',
+    workshopLabel: 'Godot 4 Shader Studio',
+    fixLabel: 'Fix it: Godot 4 Shader Studio',
+    reason: 'Edit visual post-process shaders and export .gdshader uniforms.',
+  },
+  {
+    tab: 'turnaround',
+    testId: 'fixit-workshop-link-turnaround',
+    workshopLabel: 'Turnaround Slicer',
+    fixLabel: 'Fix it: Turnaround Slicer',
+    reason: 'Split multi-view character sheets into front/side/back frames.',
+  },
+];
+
 export const ASSET_CLASS_OPTIONS: readonly { value: AssetClass; label: string }[] = [
   { value: 'character', label: 'Character' },
   { value: 'prop', label: 'Prop' },
@@ -181,7 +329,31 @@ export function inferAssetClass(
 export function resolveInspectorTabs(
   assetClass: AssetClass,
   isTurnaroundSheet: boolean,
-): { primary: InspectorTab[]; overflow: InspectorTab[] } {
+  uxMode: UxMode = 'pro',
+  activeDeepLinkTab?: InspectorTab,
+): {
+  primary: InspectorTab[];
+  overflow: InspectorTab[];
+  hiddenSpecialistTabs: InspectorTab[];
+} {
+  if (uxMode === 'creator') {
+    const deepLinkedSpecialist =
+      activeDeepLinkTab && SPECIALIST_WORKSHOP_TABS.includes(activeDeepLinkTab)
+        ? activeDeepLinkTab
+        : undefined;
+    const primary: InspectorTab[] = deepLinkedSpecialist
+      ? [...CREATOR_ESSENTIAL_INSPECTOR_TABS, deepLinkedSpecialist]
+      : [...CREATOR_ESSENTIAL_INSPECTOR_TABS];
+    const hiddenSpecialistTabs = SPECIALIST_WORKSHOP_TABS.filter(
+      (tab) => tab !== deepLinkedSpecialist,
+    );
+    return {
+      primary,
+      overflow: [],
+      hiddenSpecialistTabs,
+    };
+  }
+
   let primary: InspectorTab[];
   switch (assetClass) {
     case 'prop':
@@ -234,5 +406,5 @@ export function resolveInspectorTabs(
 
   const primarySet = new Set(primary);
   const overflow = ALL_INSPECTOR_TABS.filter((tab) => !primarySet.has(tab));
-  return { primary, overflow };
+  return { primary, overflow, hiddenSpecialistTabs: [] };
 }

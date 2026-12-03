@@ -17,6 +17,7 @@ test.describe('M12B Visual 9-Slice UI Panel Workshop & Engine Exporters (Screen 
     });
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
+    await page.addInitScript(() => window.localStorage.setItem('nibgrid.uxMode', 'pro'));
     await page.goto('/');
 
     await page.getByTestId('new-project-name').fill('M12B Stone UI Panel');

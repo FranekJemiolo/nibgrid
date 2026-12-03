@@ -28,6 +28,7 @@ test.describe('M19: UX Polish, Studio Chrome, ScrubInput & Floating HUD', () => 
     });
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
+    await page.addInitScript(() => window.localStorage.setItem('nibgrid.uxMode', 'pro'));
     await page.goto('/');
     await page.setViewportSize({ width: 1440, height: 900 });
 
@@ -146,6 +147,7 @@ test.describe('M19: UX Polish, Studio Chrome, ScrubInput & Floating HUD', () => 
       } as HTMLCanvasElement['getContext'];
     });
 
+    await page.addInitScript(() => window.localStorage.setItem('nibgrid.uxMode', 'pro'));
     await page.goto('/');
     await page.setViewportSize({ width: 1280, height: 720 });
 
@@ -246,6 +248,7 @@ test.describe('M19: UX Polish, Studio Chrome, ScrubInput & Floating HUD', () => 
     });
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
+    await page.addInitScript(() => window.localStorage.setItem('nibgrid.uxMode', 'pro'));
     await page.goto('/');
     await page.setViewportSize({ width: 1280, height: 720 });
 

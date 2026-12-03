@@ -135,10 +135,13 @@ import { DialogueLocalizationPanel } from '../narrative/DialogueLocalizationPane
 import { ShipToGodotPanel } from '../export/ShipToGodotPanel';
 import {
   ASSET_CLASS_OPTIONS,
+  CREATOR_ESSENTIAL_INSPECTOR_TABS,
   INSPECTOR_TAB_META,
+  SPECIALIST_WORKSHOP_TABS,
   inferAssetClass,
   resolveInspectorTabs,
 } from './workspaceTabs';
+import { useUxModeStore } from '../../state/uxModeStore';
 import { slugifyAssetLabel } from '../../agent/contextResolver';
 import { BeforeAfterWipe } from '../primitives/BeforeAfterWipe';
 import { CanvasHud, type CanvasBackdropMode } from '../primitives/CanvasHud';
@@ -287,6 +290,13 @@ export function PostProcessInspector({
     () =>
       initialTab ?? (targetNode?.turnaroundMeta?.isTurnaroundSheet ? 'turnaround' : 'postprocess'),
   );
+  useEffect(() => {
+    if (initialTab) {
+      setInspectorTab(initialTab);
+    }
+  }, [initialTab]);
+  const uxMode = useUxModeStore((s) => s.mode);
+  const setUxMode = useUxModeStore((s) => s.setMode);
   const [assetClass, setAssetClass] = useState<AssetClass>(() => inferAssetClass(targetNode));
   const [overflowOpen, setOverflowOpen] = useState(false);
   const overflowMenuRef = useRef<HTMLDivElement | null>(null);
@@ -1984,9 +1994,15 @@ export function PostProcessInspector({
     </div>
   );
 
+  const deepLinkedSpecialistTab =
+    uxMode === 'creator' && SPECIALIST_WORKSHOP_TABS.includes(inspectorTab)
+      ? inspectorTab
+      : undefined;
   const resolvedTabs = resolveInspectorTabs(
     assetClass,
     Boolean(targetNode.turnaroundMeta?.isTurnaroundSheet),
+    uxMode,
+    deepLinkedSpecialistTab,
   );
   const activeTabInOverflow = resolvedTabs.overflow.includes(inspectorTab);
 
@@ -2013,6 +2029,8 @@ export function PostProcessInspector({
   return (
     <div
       data-testid="postprocess-inspector"
+      data-active-inspector-tab={inspectorTab}
+      data-ux-mode={uxMode}
       data-recipe-synced={String(Boolean(targetNode.recipeArtBibleHash))}
       data-pixel-edit-count={String(manualPixelEditCount)}
       data-inpaint-count={String(inpaintHistory.length)}
@@ -2138,6 +2156,42 @@ export function PostProcessInspector({
           >
             {processedSize.width}×{processedSize.height}
           </span>
+          {uxMode === 'creator' && resolvedTabs.hiddenSpecialistTabs.length > 0 && (
+            <div
+              data-testid="creator-hidden-workshops-badge"
+              className="inline-flex items-center gap-1.5 rounded border border-indigo-500/35 bg-indigo-500/10 px-2 py-1 text-[11px] text-indigo-200"
+            >
+              <span>
+                {resolvedTabs.hiddenSpecialistTabs.length} specialist workshops hidden in Creator
+                Mode
+              </span>
+              <button
+                type="button"
+                data-testid="inspector-switch-to-pro-btn"
+                onClick={() => setUxMode('pro')}
+                className="underline hover:text-white"
+              >
+                Show All (Pro)
+              </button>
+            </div>
+          )}
+          {uxMode === 'creator' && deepLinkedSpecialistTab && (
+            <div
+              data-testid="creator-deeplink-workshop-banner"
+              className="inline-flex items-center gap-1.5 rounded border border-amber-500/40 bg-amber-500/15 px-2 py-1 text-[11px] text-amber-200"
+            >
+              <span>Fix-It Deep Link: {INSPECTOR_TAB_META[deepLinkedSpecialistTab].label}</span>
+              <button
+                type="button"
+                onClick={() =>
+                  setInspectorTab(CREATOR_ESSENTIAL_INSPECTOR_TABS[0] ?? 'postprocess')
+                }
+                className="underline hover:text-white"
+              >
+                Done
+              </button>
+            </div>
+          )}
           {activeSpriteBuffer && (
             <button
               type="button"

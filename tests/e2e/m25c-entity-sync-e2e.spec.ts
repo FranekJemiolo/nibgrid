@@ -71,6 +71,7 @@ test.describe('M25C: Entity Hub, Live res:// Sync & Godot 4 .tscn Prefab Assembl
     });
 
     await page.setViewportSize({ width: 1280, height: 800 });
+    await page.addInitScript(() => window.localStorage.setItem('nibgrid.uxMode', 'pro'));
     await page.goto('/');
 
     // 1. Seed Project, Sprite, M16 Collider, M21 Socket, and M14 Procedural Audio

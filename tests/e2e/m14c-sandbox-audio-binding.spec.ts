@@ -15,6 +15,7 @@ test.describe('M14C 1x Game Scale Sandbox & 9-Slice Audio-Visual Juice Binding',
     });
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
+    await page.addInitScript(() => window.localStorage.setItem('nibgrid.uxMode', 'pro'));
     await page.goto('/');
 
     // 1. Create project & generate 1 Mock Provider sprite

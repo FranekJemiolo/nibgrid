@@ -22,6 +22,7 @@ test.describe('M24C: Bitmap Font & Damage Numeral Exporter (Screen 4M)', () => {
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
     await page.setViewportSize({ width: 1280, height: 800 });
+    await page.addInitScript(() => window.localStorage.setItem('nibgrid.uxMode', 'pro'));
     await page.goto('/');
 
     await page.getByTestId('new-project-name').fill('M24C Combat Font');

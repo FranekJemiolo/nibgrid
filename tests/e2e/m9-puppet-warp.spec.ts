@@ -18,6 +18,7 @@ test.describe('M9 MLS Puppet-Warp 2D Micro-Animator (Screen 4C)', () => {
     });
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
+    await page.addInitScript(() => window.localStorage.setItem('nibgrid.uxMode', 'pro'));
     await page.goto('/');
 
     await page.getByTestId('new-project-name').fill('M9 Slime Buddy');

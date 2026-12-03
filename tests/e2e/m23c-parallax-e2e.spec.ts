@@ -57,6 +57,7 @@ test.describe('M23C: Parallax Background Compositor, Depth Tinter & GenAI Worksh
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
     await page.setViewportSize({ width: 1280, height: 800 });
+    await page.addInitScript(() => window.localStorage.setItem('nibgrid.uxMode', 'pro'));
     await page.goto('/');
 
     // 1. Save Gemini BYOK key in Provider Vault

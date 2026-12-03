@@ -18,6 +18,7 @@ test.describe('M21C: Interactive Attachment Sockets Editor & Screen 4 Integratio
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
     await page.setViewportSize({ width: 1280, height: 800 });
+    await page.addInitScript(() => window.localStorage.setItem('nibgrid.uxMode', 'pro'));
     await page.goto('/');
 
     await page.getByTestId('new-project-name').fill('M21C Socket Knight');
@@ -165,6 +166,7 @@ test.describe('M21C: Interactive Attachment Sockets Editor & Screen 4 Integratio
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
     try {
+      await page.addInitScript(() => window.localStorage.setItem('nibgrid.uxMode', 'pro'));
       await page.goto('/');
       await page.getByTestId('new-project-name').fill('M21C HiDPI');
       await page.getByTestId('create-project-btn').click();

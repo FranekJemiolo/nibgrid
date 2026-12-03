@@ -1230,4 +1230,27 @@
 - `VITE_BASE_PATH=/nibgrid/ npm run build` & `npm run build:ext`: passed.
 - `npm run export:demo-godot -- /tmp/crimson-whisker-grapple --with-grappling-hook`: passed (`192` files, `checkedReferences: 153`, `brokenReferences: 0`; `custom_mechanics_report.json` recorded `synthesizedCount: 1`, `grappling_hook` `attempts: 2`, `usedFallback: false`, Attempt 1 static failure repaired on Attempt 2).
 - Godot `4.3-stable` grappling-hook compilation & `customAbilitySelfTests` headless bot execution queued via GitHub Actions `CI` (`godot-headless-smoke`) on push.
+---
+
+## Milestone 85 (2026-12-03): Guided Game Wizard + Readiness Score
+
+### Architectural Decisions & Trade-Offs
+
+- **Pure-TS Game Readiness Engine & Persistent Project Snapshot (`src/domain/gameReadiness.ts`, `src/domain/schemas.ts`, `src/db/database.ts`, `src/store/useAppStore.ts`, `src/ui/export/GameReadinessCard.tsx`):** Implemented `computeGameReadiness()` scoring projects across 4 weighted pillars—M76 asset coverage (35 pts), M82 playtest bot pass state (25 pts), style health (20 pts), and `res://` scene graph integrity (20 pts)—with a strict `100%` ship-ready gate requiring `100%` asset coverage (`0` missing, `0` placeholders), passing playtest bot telemetry, `100%` style health, and verified `0` broken `res://` references. Persisted `readinessSnapshot` on `Project` in Dexie (`updateProjectMeta`) and per-project `importedPlaytestReport` in `localStorage`, surfaced via `GameReadinessCard` (**Ship to Godot**) and `header-readiness-badge`.
+- **First-Run 6-Step Guided Game Wizard (`src/ui/wizard/GuidedGameWizard.tsx`, `src/ui/hub/ProjectHub.tsx`, `src/App.tsx`):** Built an interactive `pitch -> style -> hero -> world -> playtest -> ship` wizard launched from the empty Project Hub or top bar. Runs deterministic `$0` GDD drafting, curated ArtBible preset locking, routed hero sprite + 7-clip animation set generation (`getProviderForTask('sprite-inpaint')`), seeded reachable room generation with matched `availableEntitySlugs`, full M76 Asset Needs batch-fill (`100%` coverage), pre-flight reachability + `res://` validation (`0` broken refs), and playable Godot 4 GameKit ZIP download in `11` clicks (`<= 15`).
+- **Creator Mode Specialist Workshop Hiding & Contextual Fix-It Deep Links (`src/ui/inspector/workspaceTabs.ts`, `src/ui/inspector/PostProcessInspector.tsx`, `src/ui/layout/ContextualInspector.tsx`, `src/ui/audit/FixItCardList.tsx`):** Enforced true first-run Creator Mode simplification in `PostProcessInspector` by hiding all **18** `SPECIALIST_WORKSHOP_TABS` (`>= 15`) and the overflow menu while keeping every hidden specialist workshop 1-click reachable via contextual **Fix-It** deep links (`SPECIALIST_WORKSHOP_FIXIT_LINKS`, `contextual-fixit-workshops`, `FixItCardList`) without leaving Creator Mode. Updated 26 legacy specialist-workshop E2E specs to initialize `nibgrid.uxMode = 'pro'` while keeping Creator-default tests (`m49`, `m55`, `m82`, `m85`) verifying uncluttered Creator Mode behavior.
+
+### Verification Results
+
+- `grep -rn "?key=" src packages --include="*.ts" --include="*.tsx"`: `0` matches.
+- `npm run format:check`: passed.
+- `npm run typecheck`: passed (`tsc --noEmit`, 0 errors).
+- `npm run lint`: passed (`eslint .`, 0 errors).
+- `npm run verify:parity`: passed (`verify-parity` `ok: true`, `tabCount: 21`, `studioToolCount: 13`, `mcpToolCount: 14`; `verify-routing` `ok: true`, `scannedFiles: 276`, `violations: []`).
+- `npm run test:unit`: passed (`116` test files, `406/406` tests passed, including `tests/unit/m85-wizard-readiness.test.ts`).
+- `python3 -m unittest tests/unit/test_nibgrid_bridge.py -v`: passed (`6/6` tests).
+- `npm run test:e2e`: passed (`94/94` Chromium Playwright tests passed, including both tests in `tests/e2e/m85-wizard-readiness-e2e.spec.ts` verifying `<= 15` clicks from empty IndexedDB to downloaded playable GameKit ZIP, persisted readiness across reload, and Creator Mode hiding 18 specialist workshops with contextual Fix-It deep links opening each one).
+- `VITE_BASE_PATH=/nibgrid/ npm run build` & `npm run build:ext`: passed.
+- GitHub Actions `CI`, `CI Parity`, and `Deploy to GitHub Pages` workflows queued on push.
+
 

@@ -17,6 +17,7 @@ test.describe('M20C: Interactive Auto-Tile Terrain Generator & Paint-Test Sandbo
     });
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
+    await page.addInitScript(() => window.localStorage.setItem('nibgrid.uxMode', 'pro'));
     await page.goto('/');
     await page.setViewportSize({ width: 1280, height: 800 });
 

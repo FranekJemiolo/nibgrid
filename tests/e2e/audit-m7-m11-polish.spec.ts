@@ -20,6 +20,7 @@ async function assertNoHorizontalOverflow(page: Page): Promise<void> {
 }
 
 async function seedProjectToInspector(page: Page, projectName: string): Promise<void> {
+  await page.addInitScript(() => window.localStorage.setItem('nibgrid.uxMode', 'pro'));
   await page.goto('/');
   await page.getByTestId('new-project-name').fill(projectName);
   await page.getByTestId('create-project-btn').click();

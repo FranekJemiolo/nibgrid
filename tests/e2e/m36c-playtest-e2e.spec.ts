@@ -15,6 +15,7 @@ test.describe('M36C: Interactive In-Browser Mini-Playtest Stage in Entity Hub', 
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
     await page.setViewportSize({ width: 1280, height: 800 });
+    await page.addInitScript(() => window.localStorage.setItem('nibgrid.uxMode', 'pro'));
     await page.goto('/');
 
     // 1. Create Project, Sprite, M16 Box2D Collider + Hitbox, and M14 Procedural Audio

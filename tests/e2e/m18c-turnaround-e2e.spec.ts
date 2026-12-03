@@ -39,6 +39,7 @@ test.describe('M18C Orthographic Turnaround Sheet & Connected-Component Auto-Sli
       };
     });
 
+    await page.addInitScript(() => window.localStorage.setItem('nibgrid.uxMode', 'pro'));
     await page.goto('/');
 
     // 1. Create project -> Screen 3 -> select Turnaround (2x2) -> generate via Mock Provider

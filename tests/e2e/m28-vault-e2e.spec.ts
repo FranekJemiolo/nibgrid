@@ -16,6 +16,7 @@ test.describe('M28: Global Asset Vault, Smart Browser & Portable .nibgrid.zip Sn
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
     await page.setViewportSize({ width: 1440, height: 900 });
+    await page.addInitScript(() => window.localStorage.setItem('nibgrid.uxMode', 'pro'));
     await page.goto('/');
 
     // 1. Create Project A and generate 1 sprite variant

@@ -32,8 +32,9 @@ import type { PixelTool } from '../processing/pixelEditorCore';
 import type { ShareableRecipe } from '../share/recipeUrlCodec';
 import type { WorldGraph } from '../world/worldGraphCore';
 import type { GameDataRegistry } from '../data/gameDataSchemas';
+import type { GameReadinessSnapshot } from '../domain/gameReadiness';
 import type { ProjectNarrativeBundle } from '../narrative/dialogueSchemas';
-import type { PlaytestReport } from '../processing/playtestTriage';
+import { PlaytestReportSchema, type PlaytestReport } from '../processing/playtestTriage';
 
 export type InspectorTab =
   | 'postprocess'
@@ -269,6 +270,7 @@ interface AppState {
   outgoingShareRecipe: ShareableRecipe | null;
   p2pOpen: boolean;
   autopilotOpen: boolean;
+  wizardOpen: boolean;
   composerOpen: boolean;
   modelSettingsOpen: boolean;
   installDesktopOpen: boolean;
@@ -296,6 +298,7 @@ interface AppState {
   setVaultOpen: (open: boolean) => void;
   setP2pOpen: (open: boolean) => void;
   setAutopilotOpen: (open: boolean) => void;
+  setWizardOpen: (open: boolean) => void;
   setComposerOpen: (open: boolean) => void;
   setModelSettingsOpen: (open: boolean) => void;
   setInstallDesktopOpen: (open: boolean) => void;
@@ -312,6 +315,10 @@ interface AppState {
   patchActiveArtBible: (patch: Partial<ArtBible>) => Promise<void>;
   updateActiveArtBible: (artBible: ArtBible) => Promise<void>;
   updateActiveProjectName: (name: string) => Promise<void>;
+  saveProjectReadinessSnapshot: (
+    projectId: string,
+    snapshot: GameReadinessSnapshot,
+  ) => Promise<void>;
   addGoldenReference: (file: File) => Promise<void>;
   removeGoldenReference: (blobId: string) => Promise<void>;
 
@@ -402,6 +409,33 @@ function enqueueProjectWrite<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 const BUDGET_CAP_STORAGE_KEY = 'nibgrid.budgetCapUsd.v1';
+const PLAYTEST_REPORT_STORAGE_PREFIX = 'nibgrid.playtestReport.';
+
+function loadPersistedPlaytestReport(projectId: string): PlaytestReport | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(`${PLAYTEST_REPORT_STORAGE_PREFIX}${projectId}`);
+    if (!raw) return null;
+    const parsed = PlaytestReportSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+function persistPlaytestReport(projectId: string | undefined, report: PlaytestReport | null): void {
+  if (typeof window === 'undefined' || !projectId) return;
+  try {
+    const key = `${PLAYTEST_REPORT_STORAGE_PREFIX}${projectId}`;
+    if (report === null) {
+      window.localStorage.removeItem(key);
+    } else {
+      window.localStorage.setItem(key, JSON.stringify(report));
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 function loadPersistedBudgetCap(): number | null {
   if (typeof window === 'undefined') return null;
@@ -435,6 +469,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   outgoingShareRecipe: null,
   p2pOpen: false,
   autopilotOpen: false,
+  wizardOpen: false,
   composerOpen: false,
   modelSettingsOpen: false,
   installDesktopOpen: false,
@@ -786,6 +821,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       sliceJobs,
       agentCheckpoints,
       syncTarget: syncTarget ?? null,
+      importedPlaytestReport: loadPersistedPlaytestReport(project.id),
       errorMessage: null,
       ...(isSwitchingProject ? { studioAdherence: 'balanced', studioVariantCount: 2 } : {}),
     });
@@ -794,6 +830,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   setVaultOpen: (open) => set({ vaultOpen: open }),
   setP2pOpen: (open) => set({ p2pOpen: open }),
   setAutopilotOpen: (open) => set({ autopilotOpen: open }),
+  setWizardOpen: (open) => set({ wizardOpen: open }),
   setComposerOpen: (open) => set({ composerOpen: open }),
   setModelSettingsOpen: (open) => set({ modelSettingsOpen: open }),
   setInstallDesktopOpen: (open) => set({ installDesktopOpen: open }),
@@ -890,6 +927,21 @@ export const useAppStore = create<AppState>((set, get) => ({
       const updated = await repository.updateProjectMeta(activeProject.id, { name: trimmed });
       const projects = await repository.listProjectsWithCounts();
       set({ activeProject: updated, projects, errorMessage: null });
+    });
+  },
+
+  saveProjectReadinessSnapshot: async (projectId, snapshot) => {
+    await enqueueProjectWrite(async () => {
+      const updated = await repository.updateProjectMeta(projectId, {
+        readinessSnapshot: snapshot,
+      });
+      const projects = await repository.listProjectsWithCounts();
+      const current = get().activeProject;
+      if (current && current.id === updated.id) {
+        set({ activeProject: updated, projects, errorMessage: null });
+      } else {
+        set({ projects, errorMessage: null });
+      }
     });
   },
 
@@ -1159,7 +1211,10 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   setFocusedRoomId: (roomId) => set({ focusedRoomId: roomId }),
 
-  setImportedPlaytestReport: (report) => set({ importedPlaytestReport: report }),
+  setImportedPlaytestReport: (report) => {
+    persistPlaytestReport(get().activeProject?.id, report);
+    set({ importedPlaytestReport: report });
+  },
 
   refreshWorldGraph: async (projectId) => {
     const worldGraph = await repository.getWorldGraph(projectId);

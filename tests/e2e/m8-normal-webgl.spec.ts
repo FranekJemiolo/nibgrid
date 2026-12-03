@@ -18,6 +18,7 @@ test.describe('M8 WebGL2 2D Normal Map Generator & Live Point-Light Preview (Scr
     });
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
+    await page.addInitScript(() => window.localStorage.setItem('nibgrid.uxMode', 'pro'));
     await page.goto('/');
 
     await page.getByTestId('new-project-name').fill('M8 Lit Knight');

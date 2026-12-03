@@ -18,6 +18,7 @@ test.describe('M12C Indexed Palette-Swap & Stacked LUT Workshop (Screen 4E)', ()
     });
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
+    await page.addInitScript(() => window.localStorage.setItem('nibgrid.uxMode', 'pro'));
     await page.goto('/');
 
     await page.getByTestId('new-project-name').fill('M12C Crimson Knight');

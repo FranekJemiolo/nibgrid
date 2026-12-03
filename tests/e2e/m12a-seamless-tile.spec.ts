@@ -17,6 +17,7 @@ test.describe('M12A Seamless Tile 50% Wrap-Offset & Auto-Masking Workflow (Scree
     });
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
+    await page.addInitScript(() => window.localStorage.setItem('nibgrid.uxMode', 'pro'));
     await page.goto('/');
 
     await page.getByTestId('new-project-name').fill('M12A Brick Floor');

@@ -19,6 +19,7 @@ test.describe('M33C: Godot 4 Theme .tres UI Kit Builder', () => {
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
     await page.setViewportSize({ width: 1280, height: 800 });
+    await page.addInitScript(() => window.localStorage.setItem('nibgrid.uxMode', 'pro'));
     await page.goto('/');
 
     await page.getByTestId('new-project-name').fill('M33C UI Theme Studio');
