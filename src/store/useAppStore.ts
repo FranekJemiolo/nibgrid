@@ -885,6 +885,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   patchActiveArtBible: async (patch) => {
     const activeProject = get().activeProject;
     if (!activeProject) return;
+    const projectId = activeProject.id;
     const merged: ArtBible = { ...activeProject.artBible, ...patch };
     const optimistic: Project = {
       ...activeProject,
@@ -894,16 +895,17 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ activeProject: optimistic, errorMessage: null });
 
     await enqueueProjectWrite(async () => {
-      const latest = get().activeProject;
-      if (!latest || latest.id !== activeProject.id) return;
-      const updated = await repository.updateProjectArtBible(latest.id, latest.artBible);
+      const dbLatest = await repository.getProject(projectId);
+      const nextArtBible: ArtBible = { ...(dbLatest?.artBible ?? merged), ...patch };
+      const updated = await repository.updateProjectArtBible(projectId, nextArtBible);
       const projects = await repository.listProjectsWithCounts();
       const postWriteLatest = get().activeProject;
       if (postWriteLatest && postWriteLatest.id === updated.id) {
         set({
           activeProject: {
-            ...updated,
-            artBible: postWriteLatest.artBible,
+            ...postWriteLatest,
+            artBible: nextArtBible,
+            updatedAt: updated.updatedAt,
           },
           projects,
           errorMessage: null,
@@ -938,7 +940,15 @@ export const useAppStore = create<AppState>((set, get) => ({
       const projects = await repository.listProjectsWithCounts();
       const current = get().activeProject;
       if (current && current.id === updated.id) {
-        set({ activeProject: updated, projects, errorMessage: null });
+        set({
+          activeProject: {
+            ...current,
+            readinessSnapshot: updated.readinessSnapshot,
+            updatedAt: updated.updatedAt,
+          },
+          projects,
+          errorMessage: null,
+        });
       } else {
         set({ projects, errorMessage: null });
       }
