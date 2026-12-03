@@ -4,6 +4,8 @@ import {
   CheckCircle2,
   Cpu,
   KeyRound,
+  Lock,
+  LockOpen,
   Plus,
   ShieldCheck,
   Trash2,
@@ -93,7 +95,19 @@ interface TestStatus {
 }
 
 export function ProviderVaultModal() {
-  const { vaultOpen, setVaultOpen, providers, saveProvider, deleteProvider } = useAppStore();
+  const {
+    vaultOpen,
+    setVaultOpen,
+    providers,
+    saveProvider,
+    deleteProvider,
+    vaultEncryptionEnabled,
+    vaultUnlocked,
+    enableVaultEncryption,
+    unlockVault,
+    lockVault,
+    disableVaultEncryption,
+  } = useAppStore();
   const [kind, setKind] = useState<ConfigurableKind>('gemini');
   const [displayName, setDisplayName] = useState(KIND_DEFAULTS.gemini.displayName);
   const [modelId, setModelId] = useState(KIND_DEFAULTS.gemini.modelId);
@@ -106,6 +120,9 @@ export function ProviderVaultModal() {
   const [testResult, setTestResult] = useState<Record<string, TestStatus>>({});
   const [testingId, setTestingId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [vaultPassphraseInput, setVaultPassphraseInput] = useState('');
+  const [vaultCryptoError, setVaultCryptoError] = useState<string | null>(null);
+  const [vaultCryptoBusy, setVaultCryptoBusy] = useState(false);
 
   if (!vaultOpen) {
     return null;
@@ -243,6 +260,170 @@ export function ProviderVaultModal() {
         </div>
 
         <div className="flex-1 space-y-6 overflow-y-auto p-5">
+          {/* Passphrase Encryption (AES-GCM + PBKDF2) */}
+          <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                {vaultEncryptionEnabled && !vaultUnlocked ? (
+                  <Lock className="h-4 w-4 text-amber-400" />
+                ) : (
+                  <LockOpen className="h-4 w-4 text-emerald-400" />
+                )}
+                <span className="text-xs font-semibold tracking-wider text-slate-300 uppercase">
+                  Vault Passphrase Encryption (AES-256-GCM + PBKDF2)
+                </span>
+              </div>
+              {vaultEncryptionEnabled && vaultUnlocked && (
+                <span
+                  data-testid="vault-unlocked-badge"
+                  className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300"
+                >
+                  Encrypted &amp; Unlocked
+                </span>
+              )}
+              {vaultEncryptionEnabled && !vaultUnlocked && (
+                <span
+                  data-testid="vault-locked-banner"
+                  className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-300"
+                >
+                  Locked — Enter Passphrase to Decrypt Keys
+                </span>
+              )}
+            </div>
+
+            {!vaultEncryptionEnabled && (
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <input
+                  type="password"
+                  data-testid="vault-passphrase-input"
+                  value={vaultPassphraseInput}
+                  onChange={(e) => {
+                    setVaultPassphraseInput(e.target.value);
+                    setVaultCryptoError(null);
+                  }}
+                  placeholder="Optional passphrase (min 4 chars) to encrypt IndexedDB keys"
+                  className="min-w-[220px] flex-1 rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-slate-100 focus:border-indigo-500 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  data-testid="vault-enable-encryption-btn"
+                  disabled={vaultCryptoBusy || vaultPassphraseInput.length === 0}
+                  onClick={async () => {
+                    setVaultCryptoBusy(true);
+                    setVaultCryptoError(null);
+                    try {
+                      await enableVaultEncryption(vaultPassphraseInput);
+                      setVaultPassphraseInput('');
+                    } catch (err) {
+                      setVaultCryptoError(
+                        err instanceof Error ? err.message : 'Failed to enable Vault encryption.',
+                      );
+                    } finally {
+                      setVaultCryptoBusy(false);
+                    }
+                  }}
+                  className="rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
+                >
+                  Encrypt Vault
+                </button>
+              </div>
+            )}
+
+            {vaultEncryptionEnabled && !vaultUnlocked && (
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <input
+                  type="password"
+                  data-testid="vault-unlock-passphrase-input"
+                  value={vaultPassphraseInput}
+                  onChange={(e) => {
+                    setVaultPassphraseInput(e.target.value);
+                    setVaultCryptoError(null);
+                  }}
+                  placeholder="Enter Vault passphrase to unlock API keys"
+                  className="min-w-[220px] flex-1 rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-slate-100 focus:border-indigo-500 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  data-testid="vault-unlock-btn"
+                  disabled={vaultCryptoBusy || vaultPassphraseInput.length === 0}
+                  onClick={async () => {
+                    setVaultCryptoBusy(true);
+                    setVaultCryptoError(null);
+                    try {
+                      await unlockVault(vaultPassphraseInput);
+                      setVaultPassphraseInput('');
+                    } catch (err) {
+                      setVaultCryptoError(
+                        err instanceof Error ? err.message : 'Failed to unlock Vault.',
+                      );
+                    } finally {
+                      setVaultCryptoBusy(false);
+                    }
+                  }}
+                  className="rounded-md bg-amber-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50"
+                >
+                  Unlock Vault
+                </button>
+              </div>
+            )}
+
+            {vaultEncryptionEnabled && vaultUnlocked && (
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="vault-lock-btn"
+                  disabled={vaultCryptoBusy}
+                  onClick={async () => {
+                    setVaultCryptoError(null);
+                    await lockVault();
+                  }}
+                  className="rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700"
+                >
+                  Lock Vault
+                </button>
+                <input
+                  type="password"
+                  data-testid="vault-disable-passphrase-input"
+                  value={vaultPassphraseInput}
+                  onChange={(e) => {
+                    setVaultPassphraseInput(e.target.value);
+                    setVaultCryptoError(null);
+                  }}
+                  placeholder="Passphrase to remove encryption"
+                  className="min-w-[180px] flex-1 rounded-md border border-slate-700 bg-slate-900 px-3 py-1 text-xs text-slate-100 focus:border-indigo-500 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  data-testid="vault-disable-encryption-btn"
+                  disabled={vaultCryptoBusy || vaultPassphraseInput.length === 0}
+                  onClick={async () => {
+                    setVaultCryptoBusy(true);
+                    setVaultCryptoError(null);
+                    try {
+                      await disableVaultEncryption(vaultPassphraseInput);
+                      setVaultPassphraseInput('');
+                    } catch (err) {
+                      setVaultCryptoError(
+                        err instanceof Error ? err.message : 'Failed to disable encryption.',
+                      );
+                    } finally {
+                      setVaultCryptoBusy(false);
+                    }
+                  }}
+                  className="rounded-md border border-rose-500/40 bg-rose-500/10 px-2.5 py-1 text-xs font-medium text-rose-300 hover:bg-rose-500/20 disabled:opacity-50"
+                >
+                  Disable Encryption
+                </button>
+              </div>
+            )}
+
+            {vaultCryptoError && (
+              <p data-testid="vault-crypto-error" className="mt-2 text-xs text-rose-400">
+                {vaultCryptoError}
+              </p>
+            )}
+          </div>
+
           <div className="space-y-3">
             <h3 className="text-xs font-semibold tracking-wider text-slate-400 uppercase">
               Registered Providers ({providers.length})

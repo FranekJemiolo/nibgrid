@@ -586,13 +586,16 @@ export async function generatePoseSpriteCycle(
   }
 
   const baseUrl = resolveGeminiBaseUrl(providerConfig.endpointUrl);
-  const url = `${baseUrl}/models/${encodeURIComponent(providerConfig.modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const url = `${baseUrl}/models/${encodeURIComponent(providerConfig.modelId)}:generateContent`;
   const payload = buildGeminiPoseStripRequest(refB64, poseB64, clip, artBible);
 
   try {
     const res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
       body: JSON.stringify(payload),
       signal: options.signal,
     });
@@ -757,13 +760,16 @@ export async function regenerateSinglePoseFrame(
     });
   }
   const baseUrl = resolveGeminiBaseUrl(providerConfig.endpointUrl);
-  const url = `${baseUrl}/models/${encodeURIComponent(providerConfig.modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const url = `${baseUrl}/models/${encodeURIComponent(providerConfig.modelId)}:generateContent`;
   const payload = buildGeminiSingleFrameRerollRequest(refB64, prevB64, poseB64, artBible);
 
   try {
     const res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
       body: JSON.stringify(payload),
       signal: options.signal,
     });

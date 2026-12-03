@@ -1,4 +1,6 @@
-export type GameKitTemplateId = 'side-platformer' | 'top-down-action' | 'cozy-rpg';
+import type { GameGenre } from '../domain/genre';
+
+export type GameKitTemplateId = GameGenre;
 
 export interface GameKitTemplateMeta {
   readonly id: GameKitTemplateId;
@@ -29,6 +31,14 @@ export const GAMEKIT_TEMPLATES: readonly GameKitTemplateMeta[] = [
     label: 'Cozy RPG GameKit',
     description:
       'Smooth top-down town navigation, NPC interact prompt, dialogue HUD & item pickups.',
+    defaultGravity: 0,
+    topDownMovement: true,
+  },
+  {
+    id: 'twin-stick',
+    label: 'Twin-Stick Arena GameKit',
+    description:
+      'Zero-gravity 8-way movement, twin-stick directional combat, dash cooldown & arena waves.',
     defaultGravity: 0,
     topDownMovement: true,
   },

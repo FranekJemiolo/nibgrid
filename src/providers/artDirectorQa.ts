@@ -464,7 +464,7 @@ export async function runArtDirectorQaPass(
 
     const baseUrl = resolveGeminiBaseUrl(providerConfig.endpointUrl);
     const visionModel = resolveParallaxTextModelId(providerConfig.modelId);
-    const url = `${baseUrl}/models/${encodeURIComponent(visionModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const url = `${baseUrl}/models/${encodeURIComponent(visionModel)}:generateContent`;
 
     const pageReports: ArtDirectorQaReport[] = [];
     for (const page of sheets) {
@@ -478,7 +478,10 @@ export async function runArtDirectorQaPass(
       try {
         const res = await fetch(url, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey,
+          },
           body: JSON.stringify(payload),
           signal: options.signal,
         });

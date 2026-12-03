@@ -1,10 +1,11 @@
 import { z } from 'zod';
+import { CANONICAL_GENRES, GenreSchema, normalizeGenre, type GameGenre } from '../domain/genre';
 
 export const SliceExecutionTierSchema = z.enum(['instant-draft', 'hybrid-prod', 'full-genai']);
 export type SliceExecutionTier = z.infer<typeof SliceExecutionTierSchema>;
 
-export const SliceGenreSchema = z.enum(['side-platformer', 'top-down', 'twin-stick']);
-export type SliceGenre = z.infer<typeof SliceGenreSchema>;
+export const SliceGenreSchema = GenreSchema;
+export type SliceGenre = GameGenre;
 
 export const SliceScopeSchema = z.enum(['single-arena', 'multi-room-dungeon', 'town-and-boss']);
 export type SliceScope = z.infer<typeof SliceScopeSchema>;
@@ -51,7 +52,7 @@ export const VERTICAL_SLICE_GEMINI_RESPONSE_SCHEMA = {
   type: 'OBJECT',
   properties: {
     projectSlug: { type: 'STRING' },
-    genre: { type: 'STRING', enum: ['side-platformer', 'top-down', 'twin-stick'] },
+    genre: { type: 'STRING', enum: [...CANONICAL_GENRES] },
     artBiblePrompt: { type: 'STRING' },
     artMode: { type: 'STRING', enum: ['pixel-art', 'hd-handdrawn'] },
     tileSizePx: { type: 'INTEGER' },
@@ -135,10 +136,7 @@ export function parseAndClampVerticalSliceBlueprint(
     '16-bit gothic platformer vertical slice with hero and skeletons';
   const fallbackGenre = opts.fallbackGenre ?? 'side-platformer';
 
-  const genre: SliceGenre =
-    obj.genre === 'top-down' || obj.genre === 'twin-stick' || obj.genre === 'side-platformer'
-      ? obj.genre
-      : fallbackGenre;
+  const genre: SliceGenre = normalizeGenre(obj.genre, fallbackGenre);
 
   const artMode = obj.artMode === 'hd-handdrawn' ? 'hd-handdrawn' : 'pixel-art';
   const tileSizePx = snapTileSize(obj.tileSizePx);

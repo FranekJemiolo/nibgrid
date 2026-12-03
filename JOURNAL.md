@@ -873,3 +873,30 @@
 - **Modular Mechanics, Compile-Repair & Multi-Layer Reachability Solver (M66–M67):** Added `EventBus.gd`, `AbilityModule.gd` (`DashAbility`, `DoubleJumpAbility`, `WallJumpAbility`, `DeflectAbility`), `BossController.gd`, `SceneMechanism.gd`, and `InventoryQuestManager.gd` (`src/export/godotMechanicsExporter.ts`), bounded 3-attempt static + headless GDScript repair (`src/providers/mechanicsCoderAdapter.ts`), and pure-TS kinematic jump-arc reachability proof + auto-repair + `SceneBlueprintV2` room layer emission (`src/processing/sceneReachability.ts`, `src/export/godotRoomExporter.ts`).
 - **Full UI Flows, Adaptive Stems, Headless Bot Playtest & Storefront Kit (M68–M70):** Upgraded `SaveManager.gd` to multi-slot v2 persistence, added `MusicManager.gd`, `CutsceneRunner.gd`, `InventoryPanel`, `QuestLogPanel`, and persistent `InputMap` rebinding (`src/export/godotSystemsExporter.ts`, `src/export/godotGameKitExporter.ts`), added `addons/nibgrid_autotest/run_bot.gd` (`src/export/godotBotPlaytesterExporter.ts`) + triage diagnostics (`src/processing/playtestTriage.ts`) + CI execution in `.github/workflows/ci.yml`, plus palette-locked Steam/itch.io capsule PNG generation (`src/export/storefrontKitExporter.ts`) and `.github/workflows/export-game.yml`.
 - **Verification:** Verified `tests/unit/m65-router-and-gdd.test.ts`, `tests/unit/m66-mechanics-and-scenes.test.ts`, `tests/unit/m69-autotest-storefront.test.ts`, `tests/e2e/m65-autonomous-factory-e2e.spec.ts`, `npm run export:demo-godot`, `npm run verify:parity`, `npm run format:check`, full unit + E2E suites, and real Godot `4.3-stable` headless `--check-only` + `run_bot.gd` CI execution.
+
+---
+
+## Milestone 71 (2026-12-03): Security Hardening, Genre Unification & Honest Docs
+
+### Architectural Decisions & Trade-Offs
+
+- **Header-Only Gemini Authentication (`src/providers/geminiProvider.ts`, `parallaxGenerator.ts`, `inpaintAdapter.ts`, `poseAnimationAdapter.ts`, `uiKitAdapter.ts`, `artDirectorQa.ts`):** Removed all remaining `?key=` URL query parameter usage across all 9 call sites so Gemini API keys are transmitted exclusively in the `x-goog-api-key` HTTP header.
+- **Strict Content-Security-Policy Without COEP (`index.html`, `packages/vscode-extension/src/vscodeEntry.ts`):** Added a strict CSP `<meta>` tag (`default-src 'self'`, `script-src 'self' 'wasm-unsafe-eval' blob:`, `worker-src 'self' blob:`, `object-src 'none'`, no `'unsafe-eval'`) while preserving the app's no-COEP header invariant. Updated `buildNibgridWebviewHtml()` to strip the PWA CSP meta tag before injecting VS Code's webview CSP.
+- **Optional Provider Vault AES-256-GCM + PBKDF2 Encryption (`src/providers/vaultCrypto.ts`, `src/domain/schemas.ts`, `src/db/database.ts`, `src/store/useAppStore.ts`, `src/ui/hub/ProviderVaultModal.tsx`):** Added Dexie `version(13)` (`vaultMeta`) and WebCrypto `PBKDF2-SHA256` (`250,000` iterations) + `AES-GCM` encryption (`ProviderConfig.encryptedApiKey`), storing zero plaintext keys in IndexedDB when enabled and clearing decrypted keys from memory on lock/reload.
+- **Shared `GenreSchema` Parity (`src/domain/genre.ts`, `src/export/godotGameKitExporter.ts`, `src/domain/gameDesignSpec.ts`, `src/processing/verticalSliceSchema.ts`, `packages/vscode-extension/src/mcpToolServer.ts`, `src/providers/verticalSliceDirector.ts`, `src/ui/director/DirectorStudioView.tsx`, `src/ui/autopilot/VerticalSliceWizard.tsx`, `src/ui/share/ShareRecipeModal.tsx`, `scripts/verify-parity.ts`):** Consolidated Director, MCP (`run_vertical_slice`), `GameDesignSpec`, and `GAMEKIT_TEMPLATES` onto one 4-genre enum (`side-platformer`, `top-down-action`, `cozy-rpg`, `twin-stick`) and added strict enum equality verification inside `npm run verify:parity`.
+- **Honest Documentation (`README.md`, `docs/ARCHITECTURE.md`):** Toned down overstated claims around 10-task `ModelRouter` enforcement, LLM-authored GDDs, mechanics compile-repair wiring, and input-driven playtesting, and added a **Known Limitations** section reflecting verified code state.
+
+### Verification Results
+
+- `grep -rn "?key=" src packages --include="*.ts" --include="*.tsx"`: `0` matches.
+- `npm run format:check`: passed.
+- `npm run typecheck`: passed (`tsc --noEmit`, 0 errors).
+- `npm run lint`: passed (`eslint .`, 0 errors).
+- `npm run verify:parity`: passed (`ok: true`, `tabCount: 21`, `studioToolCount: 13`, `mcpToolCount: 14`, unified 4-genre enum parity verified).
+- `npm run test:unit`: passed (`102` test files, `350/350` tests passed, including `tests/unit/m71-security.test.ts`).
+- `python3 -m unittest tests/unit/test_nibgrid_bridge.py -v`: passed (`6/6` tests).
+- `npm run test:e2e`: passed (`78/78` Chromium Playwright tests passed, including `tests/e2e/m71-security-csp-e2e.spec.ts` asserting 0 CSP violations, Vault encryption round-trip, and unified 4-genre Director dropdown).
+- `VITE_BASE_PATH=/nibgrid/ npm run build`: passed.
+- `npm run build:ext`: passed.
+- `npm run export:demo-godot -- /tmp/crimson-whisker-godot`: passed (`137` files, `112` checked references, `0` broken references).
+

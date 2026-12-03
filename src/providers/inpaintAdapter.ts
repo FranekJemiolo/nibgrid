@@ -298,12 +298,15 @@ export async function runRegionInpaint(
       goldenParts,
     );
 
-    const url = `${baseUrl}/models/${encodeURIComponent(providerConfig.modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const url = `${baseUrl}/models/${encodeURIComponent(providerConfig.modelId)}:generateContent`;
 
     try {
       const response = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
         body: JSON.stringify(payload),
         signal: options.signal,
       });

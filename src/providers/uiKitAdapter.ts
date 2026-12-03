@@ -184,13 +184,16 @@ export async function generateUiKitViaAi(
   }
 
   const baseUrl = resolveGeminiBaseUrl(providerConfig.endpointUrl);
-  const url = `${baseUrl}/models/${encodeURIComponent(providerConfig.modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const url = `${baseUrl}/models/${encodeURIComponent(providerConfig.modelId)}:generateContent`;
   const payload = buildGeminiUiKitRequest(prompt, artBible);
 
   try {
     const res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
       body: JSON.stringify(payload),
       signal: options.signal,
     });

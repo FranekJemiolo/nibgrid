@@ -73,7 +73,11 @@ export function buildNibgridWebviewHtml(opts: {
   readonly toWebviewUri: (relativePath: string) => string;
   readonly baseUri?: string;
 }): string {
-  const rewritten = opts.indexHtml.replace(
+  const withoutExistingCsp = opts.indexHtml.replace(
+    /<meta\s+http-equiv=["']Content-Security-Policy["'][^>]*>\s*/gi,
+    '',
+  );
+  const rewritten = withoutExistingCsp.replace(
     /(src|href)="\.\/([^"]+)"/g,
     (_match, attr: string, rel: string) => `${attr}="${opts.toWebviewUri(rel)}"`,
   );

@@ -244,11 +244,14 @@ export class GeminiProvider implements ProviderAdapter {
     }
 
     const baseUrl = resolveGeminiBaseUrl(config.endpointUrl);
-    const url = `${baseUrl}/models/${encodeURIComponent(config.modelId)}?key=${encodeURIComponent(apiKey)}`;
+    const url = `${baseUrl}/models/${encodeURIComponent(config.modelId)}`;
     const start = performance.now();
 
     try {
-      const response = await fetch(url, { method: 'GET' });
+      const response = await fetch(url, {
+        method: 'GET',
+        headers: { 'x-goog-api-key': apiKey },
+      });
       const latencyMs = Math.round(performance.now() - start);
       if (!response.ok) {
         const body = await response.text().catch(() => '');
@@ -305,12 +308,15 @@ export class GeminiProvider implements ProviderAdapter {
     }
 
     const baseUrl = resolveGeminiBaseUrl(config.endpointUrl);
-    const url = `${baseUrl}/models/${encodeURIComponent(config.modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const url = `${baseUrl}/models/${encodeURIComponent(config.modelId)}:generateContent`;
 
     try {
       const response = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
         body: JSON.stringify(payload),
         signal,
       });

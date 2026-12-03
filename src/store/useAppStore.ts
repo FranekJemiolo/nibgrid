@@ -262,6 +262,8 @@ interface AppState {
   workspaceRulesText: string;
   providers: ProviderConfig[];
   selectedProviderId: string;
+  vaultEncryptionEnabled: boolean;
+  vaultUnlocked: boolean;
   studioAdherence: AdherenceLevel;
   studioVariantCount: 1 | 2;
   vaultOpen: boolean;
@@ -295,6 +297,10 @@ interface AppState {
   refreshProviders: () => Promise<void>;
   saveProvider: (config: ProviderConfig) => Promise<void>;
   deleteProvider: (id: string) => Promise<void>;
+  enableVaultEncryption: (passphrase: string) => Promise<void>;
+  unlockVault: (passphrase: string) => Promise<void>;
+  lockVault: () => Promise<void>;
+  disableVaultEncryption: (passphrase: string) => Promise<void>;
   setSelectedProviderId: (id: string) => void;
   setStudioAdherence: (adherence: AdherenceLevel) => void;
   setStudioVariantCount: (count: 1 | 2) => void;
@@ -388,6 +394,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   workspaceRulesText: '',
   providers: [],
   selectedProviderId: OFFLINE_MOCK_PROVIDER_ID,
+  vaultEncryptionEnabled: false,
+  vaultUnlocked: false,
   studioAdherence: 'balanced',
   studioVariantCount: 2,
   vaultOpen: false,
@@ -398,10 +406,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ isLoading: true, errorMessage: null });
     try {
       await repository.cleanupOrphanedBlobs();
-      const [projects, providers, vaultItems] = await Promise.all([
+      const [projects, providers, vaultItems, vaultStatus] = await Promise.all([
         repository.listProjectsWithCounts(),
         repository.listProviderConfigs(),
         repository.listVaultItems(),
+        repository.getVaultStatus(),
       ]);
 
       const initialRoute: ScreenRoute =
@@ -440,6 +449,8 @@ export const useAppStore = create<AppState>((set, get) => ({
             projects,
             providers,
             vaultItems,
+            vaultEncryptionEnabled: vaultStatus.encrypted,
+            vaultUnlocked: vaultStatus.unlocked,
             activeProject: project,
             spriteNodes,
             audioAssets,
@@ -460,6 +471,8 @@ export const useAppStore = create<AppState>((set, get) => ({
           projects,
           providers,
           vaultItems,
+          vaultEncryptionEnabled: vaultStatus.encrypted,
+          vaultUnlocked: vaultStatus.unlocked,
           activeProject: null,
           spriteNodes: [],
           audioAssets: [],
@@ -507,6 +520,8 @@ export const useAppStore = create<AppState>((set, get) => ({
             projects,
             providers,
             vaultItems,
+            vaultEncryptionEnabled: vaultStatus.encrypted,
+            vaultUnlocked: vaultStatus.unlocked,
             activeProject: project,
             spriteNodes,
             audioAssets,
@@ -532,6 +547,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         projects,
         providers,
         vaultItems,
+        vaultEncryptionEnabled: vaultStatus.encrypted,
+        vaultUnlocked: vaultStatus.unlocked,
         activeProject: null,
         spriteNodes: [],
         audioAssets: [],
@@ -842,14 +859,28 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   refreshProviders: async () => {
-    const providers = await repository.listProviderConfigs();
-    set({ providers });
+    const [providers, vaultStatus] = await Promise.all([
+      repository.listProviderConfigs(),
+      repository.getVaultStatus(),
+    ]);
+    set({
+      providers,
+      vaultEncryptionEnabled: vaultStatus.encrypted,
+      vaultUnlocked: vaultStatus.unlocked,
+    });
   },
 
   saveProvider: async (config) => {
     await repository.saveProviderConfig(config);
-    const providers = await repository.listProviderConfigs();
-    set({ providers });
+    const [providers, vaultStatus] = await Promise.all([
+      repository.listProviderConfigs(),
+      repository.getVaultStatus(),
+    ]);
+    set({
+      providers,
+      vaultEncryptionEnabled: vaultStatus.encrypted,
+      vaultUnlocked: vaultStatus.unlocked,
+    });
   },
 
   deleteProvider: async (id) => {
@@ -858,6 +889,49 @@ export const useAppStore = create<AppState>((set, get) => ({
     const nextSelected =
       get().selectedProviderId === id ? OFFLINE_MOCK_PROVIDER_ID : get().selectedProviderId;
     set({ providers, selectedProviderId: nextSelected });
+  },
+
+  enableVaultEncryption: async (passphrase) => {
+    const providers = await repository.enableVaultEncryption(passphrase);
+    const vaultStatus = await repository.getVaultStatus();
+    set({
+      providers,
+      vaultEncryptionEnabled: vaultStatus.encrypted,
+      vaultUnlocked: vaultStatus.unlocked,
+    });
+  },
+
+  unlockVault: async (passphrase) => {
+    const providers = await repository.unlockVault(passphrase);
+    const vaultStatus = await repository.getVaultStatus();
+    set({
+      providers,
+      vaultEncryptionEnabled: vaultStatus.encrypted,
+      vaultUnlocked: vaultStatus.unlocked,
+    });
+  },
+
+  lockVault: async () => {
+    repository.lockVault();
+    const [providers, vaultStatus] = await Promise.all([
+      repository.listProviderConfigs(),
+      repository.getVaultStatus(),
+    ]);
+    set({
+      providers,
+      vaultEncryptionEnabled: vaultStatus.encrypted,
+      vaultUnlocked: vaultStatus.unlocked,
+    });
+  },
+
+  disableVaultEncryption: async (passphrase) => {
+    const providers = await repository.disableVaultEncryption(passphrase);
+    const vaultStatus = await repository.getVaultStatus();
+    set({
+      providers,
+      vaultEncryptionEnabled: vaultStatus.encrypted,
+      vaultUnlocked: vaultStatus.unlocked,
+    });
   },
 
   setSelectedProviderId: (id) => set({ selectedProviderId: id }),

@@ -8,6 +8,7 @@ import {
   buildVfxVaultItem,
 } from '../../domain/vaultSchema';
 import { createDefaultArtBible } from '../../domain/schemas';
+import { isTopDownGenre } from '../../domain/genre';
 import { transpileGdShaderToWebGL2 } from '../../processing/gdshaderTranspiler';
 import { createSliceJobRecord } from '../../processing/sliceDagRunner';
 import {
@@ -162,7 +163,7 @@ export function ShareRecipeModal({ outgoingRecipe, onCloseOutgoing }: ShareRecip
             name: r.name,
             artBible: {
               ...baseBible,
-              projection: r.blueprint.genre === 'top-down' ? 'top-down' : 'side-scroller',
+              projection: isTopDownGenre(r.blueprint.genre) ? 'top-down' : 'side-scroller',
               artMode: r.blueprint.artMode === 'hd-handdrawn' ? 'hd-2d' : 'pixel-art',
               palette: r.blueprint.paletteHex ?? baseBible.palette,
               stylePrompt: r.blueprint.artBiblePrompt,

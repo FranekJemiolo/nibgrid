@@ -9,6 +9,7 @@ import {
   sanitizeEntitySlug,
   type EntityDefinition,
 } from '../domain/entitySchema';
+import { isTopDownGenre } from '../domain/genre';
 import {
   SpriteNodeSchema,
   createDefaultAutoTileConfig,
@@ -358,7 +359,7 @@ export function createSliceNodeExecutor(params: {
         case 'art-bible': {
           const nextArtBible: ArtBible = {
             ...project.artBible,
-            projection: bp.genre === 'top-down' ? 'top-down' : 'side-scroller',
+            projection: isTopDownGenre(bp.genre) ? 'top-down' : 'side-scroller',
             artMode: toArtMode(bp.artMode),
             targetWidth: 64,
             targetHeight: 64,
@@ -593,7 +594,7 @@ export function createSliceNodeExecutor(params: {
               },
             },
             member.prompt,
-            bp.genre === 'top-down' ? 'top-down' : 'side-platformer',
+            isTopDownGenre(bp.genre) ? 'top-down' : 'side-platformer',
           );
 
           const res = await executeEntityDirectorPlan(database, projectId, directorBp, {
@@ -1019,7 +1020,7 @@ export function createSliceNodeExecutor(params: {
             repo.listAudioAssets(projectId),
             repo.listRooms(projectId),
           ]);
-          const templateId = bp.genre === 'top-down' ? 'top-down-action' : 'side-platformer';
+          const templateId = bp.genre;
           const validated = await collectAndValidateProjectGodotSyncFiles(
             database,
             project,
@@ -1070,7 +1071,7 @@ export async function collectVerticalSliceGodotSyncFiles(
     (job.blueprint.scope !== undefined && job.blueprint.scope !== 'single-arena');
 
   if (isFullGame) {
-    const templateId = job.blueprint.genre === 'top-down' ? 'top-down-action' : 'side-platformer';
+    const templateId = job.blueprint.genre;
     const fullFiles = await collectProjectGodotSyncFiles(
       database,
       project,

@@ -58,6 +58,14 @@ import {
   type ProjectNarrativeBundle,
 } from '../narrative/dialogueSchemas';
 import { GameDesignSpecSchema, type GameDesignSpec } from '../domain/gameDesignSpec';
+import {
+  createVaultMetaRecord,
+  decryptSecretWithKey,
+  encryptSecretWithKey,
+  unlockVaultKey,
+  VaultCryptoError,
+  type VaultMetaRecord,
+} from '../providers/vaultCrypto';
 
 export const OFFLINE_MOCK_PROVIDER_ID = 'offline-mock';
 export const ANTIGRAVITY_AGENT_PROVIDER_ID = 'antigravity-agent';
@@ -84,6 +92,7 @@ export class NibgridDatabase extends Dexie {
   gameDataRegistries!: Table<GameDataRegistry, string>;
   narrativeBundles!: Table<ProjectNarrativeBundle, string>;
   gameDesignSpecs!: Table<GameDesignSpec, string>;
+  vaultMeta!: Table<VaultMetaRecord, string>;
 
   constructor(dbName = 'nibgrid-db') {
     super(dbName);
@@ -235,6 +244,25 @@ export class NibgridDatabase extends Dexie {
       narrativeBundles: '&projectId, updatedAt',
       gameDesignSpecs: '&projectId, updatedAt',
     });
+    this.version(13).stores({
+      projects: 'id, updatedAt, name',
+      blobs: 'id, sha256, createdAt',
+      spriteNodes: 'id, projectId, parentId, [projectId+createdAt]',
+      providerConfigs: 'id, kind, updatedAt',
+      audioAssets: 'id, projectId, presetId, createdAt',
+      entities: '&id, projectId, slug',
+      syncTargets: '&projectId',
+      vaultItems: '&id, kind, name, createdAt',
+      qaReports: '&projectId, sheetHash',
+      rooms: '&id, projectId, slug',
+      sliceJobs: '&id, projectId, status, updatedAt',
+      agentCheckpoints: '&id, projectId, createdAt',
+      worldGraphs: '&projectId, id, updatedAt',
+      gameDataRegistries: '&projectId, updatedAt',
+      narrativeBundles: '&projectId, updatedAt',
+      gameDesignSpecs: '&projectId, updatedAt',
+      vaultMeta: '&id',
+    });
   }
 }
 
@@ -288,9 +316,143 @@ export function createDefaultAntigravityProviderConfig(): ProviderConfig {
 
 export class NibgridRepository {
   private readonly database: NibgridDatabase;
+  private vaultSession: { key: CryptoKey; saltB64: string; iterations: number } | null = null;
 
   constructor(database: NibgridDatabase = db) {
     this.database = database;
+  }
+
+  private async hydrateProviderConfig(item: ProviderConfig): Promise<ProviderConfig> {
+    const parsed = ProviderConfigSchema.parse(item);
+    if (parsed.encryptedApiKey && this.vaultSession) {
+      const plaintext = await decryptSecretWithKey(parsed.encryptedApiKey, this.vaultSession.key);
+      return {
+        ...parsed,
+        apiKey: plaintext,
+      };
+    }
+    return parsed;
+  }
+
+  async getVaultStatus(): Promise<{ encrypted: boolean; unlocked: boolean }> {
+    const meta = await this.database.vaultMeta.get('primary');
+    return {
+      encrypted: Boolean(meta),
+      unlocked: Boolean(meta && this.vaultSession),
+    };
+  }
+
+  async enableVaultEncryption(passphrase: string, iterations?: number): Promise<ProviderConfig[]> {
+    const existingMeta = await this.database.vaultMeta.get('primary');
+    if (existingMeta && !this.vaultSession) {
+      throw new VaultCryptoError(
+        'VAULT_LOCKED',
+        'Unlock the Provider Vault before changing its passphrase.',
+      );
+    }
+
+    const currentConfigs = await this.listProviderConfigs();
+    const { meta, key } = await createVaultMetaRecord(passphrase, iterations);
+    const nextSession = {
+      key,
+      saltB64: meta.saltB64,
+      iterations: meta.iterations,
+    };
+
+    const encryptedRows: ProviderConfig[] = [];
+    for (const cfg of currentConfigs) {
+      const secret = cfg.apiKey.trim();
+      if (secret.length > 0) {
+        const encryptedApiKey = await encryptSecretWithKey(
+          cfg.apiKey,
+          nextSession.key,
+          nextSession.saltB64,
+          nextSession.iterations,
+        );
+        encryptedRows.push(
+          ProviderConfigSchema.parse({
+            ...cfg,
+            apiKey: '',
+            encryptedApiKey,
+            updatedAt: nowIso(),
+          }),
+        );
+      } else {
+        encryptedRows.push(
+          ProviderConfigSchema.parse({
+            ...cfg,
+            apiKey: '',
+            encryptedApiKey: undefined,
+          }),
+        );
+      }
+    }
+
+    await this.database.transaction(
+      'rw',
+      this.database.vaultMeta,
+      this.database.providerConfigs,
+      async () => {
+        await this.database.vaultMeta.put(meta);
+        if (encryptedRows.length > 0) {
+          await this.database.providerConfigs.bulkPut(encryptedRows);
+        }
+      },
+    );
+
+    this.vaultSession = nextSession;
+    return this.listProviderConfigs();
+  }
+
+  async unlockVault(passphrase: string): Promise<ProviderConfig[]> {
+    const meta = await this.database.vaultMeta.get('primary');
+    if (!meta) {
+      this.vaultSession = null;
+      return this.listProviderConfigs();
+    }
+    const key = await unlockVaultKey(passphrase, meta);
+    this.vaultSession = {
+      key,
+      saltB64: meta.saltB64,
+      iterations: meta.iterations,
+    };
+    return this.listProviderConfigs();
+  }
+
+  lockVault(): void {
+    this.vaultSession = null;
+  }
+
+  async disableVaultEncryption(passphrase: string): Promise<ProviderConfig[]> {
+    const meta = await this.database.vaultMeta.get('primary');
+    if (!meta) {
+      this.vaultSession = null;
+      return this.listProviderConfigs();
+    }
+
+    const decryptedConfigs = await this.unlockVault(passphrase);
+    const plainRows = decryptedConfigs.map((cfg) =>
+      ProviderConfigSchema.parse({
+        ...cfg,
+        encryptedApiKey: undefined,
+        updatedAt: nowIso(),
+      }),
+    );
+
+    await this.database.transaction(
+      'rw',
+      this.database.vaultMeta,
+      this.database.providerConfigs,
+      async () => {
+        if (plainRows.length > 0) {
+          await this.database.providerConfigs.bulkPut(plainRows);
+        }
+        await this.database.vaultMeta.delete('primary');
+      },
+    );
+
+    this.vaultSession = null;
+    return this.listProviderConfigs();
   }
 
   private get blobGcTables() {
@@ -319,9 +481,10 @@ export class NibgridRepository {
       if (id === ANTIGRAVITY_AGENT_PROVIDER_ID) return 1;
       return 2;
     };
-    return all
+    const sorted = all
       .map((item) => ProviderConfigSchema.parse(item))
       .sort((a, b) => priority(a.id) - priority(b.id));
+    return Promise.all(sorted.map((item) => this.hydrateProviderConfig(item)));
   }
 
   async listProviderConfigs(): Promise<ProviderConfig[]> {
@@ -333,6 +496,43 @@ export class NibgridRepository {
       ...config,
       updatedAt: nowIso(),
     });
+    const meta = await this.database.vaultMeta.get('primary');
+    if (meta) {
+      if (validated.apiKey.trim().length > 0) {
+        if (!this.vaultSession) {
+          throw new VaultCryptoError(
+            'VAULT_LOCKED',
+            'Unlock Provider Vault before saving a new API key.',
+          );
+        }
+        const encryptedApiKey = await encryptSecretWithKey(
+          validated.apiKey,
+          this.vaultSession.key,
+          this.vaultSession.saltB64,
+          this.vaultSession.iterations,
+        );
+        const stored = ProviderConfigSchema.parse({
+          ...validated,
+          apiKey: '',
+          encryptedApiKey,
+        });
+        await this.database.providerConfigs.put(stored);
+        return {
+          ...stored,
+          apiKey: validated.apiKey,
+        };
+      }
+
+      const existing = await this.database.providerConfigs.get(validated.id);
+      const stored = ProviderConfigSchema.parse({
+        ...validated,
+        apiKey: '',
+        encryptedApiKey: validated.encryptedApiKey ?? existing?.encryptedApiKey,
+      });
+      await this.database.providerConfigs.put(stored);
+      return this.hydrateProviderConfig(stored);
+    }
+
     await this.database.providerConfigs.put(validated);
     return validated;
   }

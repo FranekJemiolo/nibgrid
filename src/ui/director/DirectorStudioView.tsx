@@ -18,6 +18,7 @@ import {
   validateGameDesignSpecCoherence,
   type GameDesignSpec,
 } from '../../domain/gameDesignSpec';
+import { CANONICAL_GENRES, GENRE_LABELS } from '../../domain/genre';
 import type { GodotGraphValidationReport } from '../../export/godotProjectCompiler';
 import {
   createSliceJobRecord,
@@ -66,7 +67,7 @@ const DIRECTOR_PITCH_PRESETS: readonly {
   },
   {
     label: 'Meadow Town & Boss',
-    genre: 'top-down',
+    genre: 'cozy-rpg',
     scope: 'town-and-boss',
     prompt:
       'Sunlit top-down pixel RPG: forest ranger hero, mossy slime and goblin enemies, grass cliff tileset, meadow parallax, oak HUD, and sanctum clearing',
@@ -190,8 +191,7 @@ export function DirectorStudioView() {
       return;
     }
     let cancelled = false;
-    const templateId =
-      activeJob.blueprint.genre === 'top-down' ? 'top-down-action' : 'side-platformer';
+    const templateId = activeJob.blueprint.genre;
     void collectAndValidateProjectGodotSyncFiles(
       db,
       activeProject,
@@ -514,9 +514,11 @@ export function DirectorStudioView() {
               onChange={(e) => setGenre(e.target.value as SliceGenre)}
               className="w-full rounded border border-[#2E2E35] bg-[#16161B] px-2.5 py-1.5 text-xs text-zinc-100"
             >
-              <option value="side-platformer">Side-Platformer</option>
-              <option value="top-down">Top-Down RPG</option>
-              <option value="twin-stick">Twin-Stick Arena</option>
+              {CANONICAL_GENRES.map((g) => (
+                <option key={g} value={g}>
+                  {GENRE_LABELS[g]}
+                </option>
+              ))}
             </select>
           </label>
 
@@ -598,12 +600,11 @@ export function DirectorStudioView() {
             disabled={isRunning}
             onClick={() => {
               if (!activeProject) return;
-              const tpl = genre === 'top-down' ? 'top-down-action' : 'side-platformer';
               const drafted = draftGameDesignSpec({
                 projectId: activeProject.id,
                 title: activeProject.name,
                 prompt,
-                genre: tpl,
+                genre,
               });
               void repository.saveGameDesignSpec(drafted).then((saved) => {
                 setGameDesignSpec(saved);

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { GameKitTemplateId } from '../export/godotGameKitExporter';
+import { GenreSchema, type GameGenre } from './genre';
 
 export const AbilityKindSchema = z.enum([
   'dash',
@@ -90,7 +90,7 @@ export const GameDesignSpecSchema = z.object({
   version: z.literal(1).default(1),
   projectId: z.string().min(1),
   title: z.string().min(1),
-  genre: z.enum(['side-platformer', 'top-down-action', 'cozy-rpg']).default('side-platformer'),
+  genre: GenreSchema.default('side-platformer'),
   pitch: z.string().min(1),
   coreLoop: z.string().min(1),
   abilities: z.array(AbilitySpecSchema).min(1),
@@ -117,7 +117,7 @@ export function draftGameDesignSpec(params: {
   readonly projectId: string;
   readonly title: string;
   readonly prompt: string;
-  readonly genre?: GameKitTemplateId;
+  readonly genre?: GameGenre;
 }): GameDesignSpec {
   const lower = params.prompt.toLowerCase();
   const isLunarSciFi =
@@ -126,13 +126,15 @@ export function draftGameDesignSpec(params: {
     lower.includes('lunar') ||
     lower.includes('robot') ||
     lower.includes('starbase');
-  const genre: GameKitTemplateId =
+  const genre: GameGenre =
     params.genre ??
-    (lower.includes('cozy') || lower.includes('town')
-      ? 'cozy-rpg'
-      : lower.includes('top-down')
-        ? 'top-down-action'
-        : 'side-platformer');
+    (lower.includes('twin-stick') || lower.includes('twin stick') || lower.includes('arena shooter')
+      ? 'twin-stick'
+      : lower.includes('cozy') || lower.includes('town')
+        ? 'cozy-rpg'
+        : lower.includes('top-down')
+          ? 'top-down-action'
+          : 'side-platformer');
 
   const isSide = genre === 'side-platformer';
 

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ContourTimbrePatchSchema } from '../audio/contourPatchSchema';
+import { EncryptedSecretEnvelopeSchema } from '../providers/vaultCrypto';
 import { pickUiKitColorsFromPalette } from '../processing/uiKitCore';
 import { createPoseClipFromPreset } from '../processing/posePresets';
 import { extractDefaultUniformValues, getGdShaderPreset } from '../processing/gdshaderPresets';
@@ -836,6 +837,7 @@ export const ProviderConfigSchema = z.object({
   modelId: z.string().trim().min(1),
   endpointUrl: z.string(),
   apiKey: z.string(),
+  encryptedApiKey: EncryptedSecretEnvelopeSchema.optional(),
   enabled: z.boolean(),
   customWorkflowJson: z.string().optional(),
   capabilities: ProviderCapabilitiesSchema,

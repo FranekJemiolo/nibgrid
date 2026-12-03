@@ -17,6 +17,10 @@ export interface ParityCheckInput {
   readonly mcpToolNames: readonly string[];
   readonly extensionLmToolNames: readonly string[];
   readonly recipeSchemaVersion: string;
+  readonly gameKitTemplateIds?: readonly string[];
+  readonly mcpVerticalSliceGenres?: readonly string[];
+  readonly gddGenres?: readonly string[];
+  readonly sliceGenres?: readonly string[];
 }
 
 export interface ParityReport {
@@ -137,6 +141,32 @@ export function evaluateParityReport(input: ParityCheckInput): ParityReport {
     );
   }
 
+  if (input.gameKitTemplateIds !== undefined) {
+    const expectedGenres = input.gameKitTemplateIds;
+    if (expectedGenres.length === 0) {
+      errors.push('GAMEKIT_TEMPLATES in godotGameKitExporter.ts must define at least one genre.');
+    }
+
+    const arraysMatch = (a: readonly string[] | undefined, b: readonly string[]): boolean =>
+      Boolean(a) && a!.length === b.length && a!.every((v, idx) => v === b[idx]);
+
+    if (!arraysMatch(input.mcpVerticalSliceGenres, expectedGenres)) {
+      errors.push(
+        `MCP run_vertical_slice genre enum [${(input.mcpVerticalSliceGenres ?? []).join(', ')}] drifted from GAMEKIT_TEMPLATES [${expectedGenres.join(', ')}].`,
+      );
+    }
+    if (input.gddGenres !== undefined && !arraysMatch(input.gddGenres, expectedGenres)) {
+      errors.push(
+        `GameDesignSpec genre enum [${input.gddGenres.join(', ')}] drifted from GAMEKIT_TEMPLATES [${expectedGenres.join(', ')}].`,
+      );
+    }
+    if (input.sliceGenres !== undefined && !arraysMatch(input.sliceGenres, expectedGenres)) {
+      errors.push(
+        `VerticalSlice genre enum [${input.sliceGenres.join(', ')}] drifted from GAMEKIT_TEMPLATES [${expectedGenres.join(', ')}].`,
+      );
+    }
+  }
+
   return {
     ok: errors.length === 0,
     version: input.rootVersion,
@@ -183,6 +213,10 @@ export async function collectRepoParityInput(repoRoot = process.cwd()): Promise<
     registrySource,
     mcpSource,
     recipeSource,
+    genreSource,
+    gameKitSource,
+    gddSource,
+    sliceSource,
   ] = await Promise.all([
     readFile(join(root, 'package.json'), 'utf8'),
     readFile(join(root, 'packages/vscode-extension/package.json'), 'utf8'),
@@ -192,6 +226,10 @@ export async function collectRepoParityInput(repoRoot = process.cwd()): Promise<
     readFile(join(root, 'src/agent/studioToolRegistry.ts'), 'utf8'),
     readFile(join(root, 'packages/vscode-extension/src/mcpToolServer.ts'), 'utf8'),
     readFile(join(root, 'src/export/recipeBuilder.ts'), 'utf8'),
+    readFile(join(root, 'src/domain/genre.ts'), 'utf8'),
+    readFile(join(root, 'src/export/godotGameKitExporter.ts'), 'utf8'),
+    readFile(join(root, 'src/domain/gameDesignSpec.ts'), 'utf8'),
+    readFile(join(root, 'src/processing/verticalSliceSchema.ts'), 'utf8'),
   ]);
 
   const rootPkg = JSON.parse(rootPkgRaw) as { version?: string };
@@ -232,6 +270,68 @@ export async function collectRepoParityInput(repoRoot = process.cwd()): Promise<
 
   const recipeVerMatch = /export const RECIPE_SCHEMA_VERSION\s*=\s*'([^']+)'/.exec(recipeSource);
 
+  const canonicalGenres = extractStringArrayConst(genreSource, 'CANONICAL_GENRES');
+
+  const gameKitBlockMatch = /export const GAMEKIT_TEMPLATES[\s\S]*?=\s*\[([\s\S]*?)\];/.exec(
+    gameKitSource,
+  );
+  const gameKitTemplateIds: string[] = [];
+  if (gameKitBlockMatch?.[1]) {
+    const idRegex = /\bid:\s*'([^']+)'/g;
+    let idMatch: RegExpExecArray | null;
+    while ((idMatch = idRegex.exec(gameKitBlockMatch[1])) !== null) {
+      if (idMatch[1]) gameKitTemplateIds.push(idMatch[1]);
+    }
+  }
+
+  let mcpVerticalSliceGenres: string[] = [];
+  if (
+    mcpSource.includes('genre: GenreSchema.optional()') &&
+    mcpSource.includes('enum: [...CANONICAL_GENRES]')
+  ) {
+    mcpVerticalSliceGenres = [...canonicalGenres];
+  } else {
+    const inlineMatch = /genre:\s*\{\s*type:\s*'string',\s*enum:\s*\[([^\]]*)\]/.exec(mcpSource);
+    if (inlineMatch?.[1]) {
+      const rx = /'([^']+)'/g;
+      let m: RegExpExecArray | null;
+      while ((m = rx.exec(inlineMatch[1])) !== null) {
+        if (m[1]) mcpVerticalSliceGenres.push(m[1]);
+      }
+    }
+  }
+
+  let gddGenres: string[] = [];
+  if (gddSource.includes('genre: GenreSchema')) {
+    gddGenres = [...canonicalGenres];
+  } else {
+    const gddInline = /genre:\s*z\.enum\(\[([^\]]*)\]\)/.exec(gddSource);
+    if (gddInline?.[1]) {
+      const rx = /'([^']+)'/g;
+      let m: RegExpExecArray | null;
+      while ((m = rx.exec(gddInline[1])) !== null) {
+        if (m[1]) gddGenres.push(m[1]);
+      }
+    }
+  }
+
+  let sliceGenres: string[] = [];
+  if (
+    sliceSource.includes('export const SliceGenreSchema = GenreSchema') &&
+    sliceSource.includes('enum: [...CANONICAL_GENRES]')
+  ) {
+    sliceGenres = [...canonicalGenres];
+  } else {
+    const sliceInline = /SliceGenreSchema\s*=\s*z\.enum\(\[([^\]]*)\]\)/.exec(sliceSource);
+    if (sliceInline?.[1]) {
+      const rx = /'([^']+)'/g;
+      let m: RegExpExecArray | null;
+      while ((m = rx.exec(sliceInline[1])) !== null) {
+        if (m[1]) sliceGenres.push(m[1]);
+      }
+    }
+  }
+
   return {
     rootVersion: rootPkg.version ?? '',
     extensionVersion: extPkg.version ?? '',
@@ -247,6 +347,10 @@ export async function collectRepoParityInput(repoRoot = process.cwd()): Promise<
     mcpToolNames,
     extensionLmToolNames: (extPkg.contributes?.languageModelTools ?? []).map((t) => t.name),
     recipeSchemaVersion: recipeVerMatch?.[1] ?? '',
+    gameKitTemplateIds,
+    mcpVerticalSliceGenres,
+    gddGenres,
+    sliceGenres,
   };
 }
 

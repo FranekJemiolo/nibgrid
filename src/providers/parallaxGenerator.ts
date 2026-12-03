@@ -643,12 +643,15 @@ async function invokeGeminiBlueprint(
 
   const baseUrl = resolveGeminiBaseUrl(config.endpointUrl);
   const textModel = resolveParallaxTextModelId(config.modelId);
-  const url = `${baseUrl}/models/${encodeURIComponent(textModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const url = `${baseUrl}/models/${encodeURIComponent(textModel)}:generateContent`;
 
   try {
     const res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
       body: JSON.stringify(payload),
       signal,
     });
@@ -690,12 +693,15 @@ async function invokeGeminiImage(
   }
 
   const baseUrl = resolveGeminiBaseUrl(config.endpointUrl);
-  const url = `${baseUrl}/models/${encodeURIComponent(config.modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const url = `${baseUrl}/models/${encodeURIComponent(config.modelId)}:generateContent`;
 
   try {
     const res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
       body: JSON.stringify(payload),
       signal,
     });

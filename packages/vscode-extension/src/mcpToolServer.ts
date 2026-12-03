@@ -5,11 +5,12 @@ import {
   STUDIO_GEMINI_TOOL_DECLARATIONS,
   STUDIO_TOOL_SCHEMAS,
 } from '../../../src/agent/studioToolRegistry';
+import { CANONICAL_GENRES, GenreSchema } from '../../../src/domain/genre';
 import { redactHostSecrets } from '../../../src/platform/hostAdapter';
 
 export const RunVerticalSliceArgsSchema = z.object({
   prompt: z.string().min(1),
-  genre: z.enum(['side-platformer', 'top-down', 'twin-stick']).optional(),
+  genre: GenreSchema.optional(),
   tier: z.enum(['instant-draft', 'hybrid-prod', 'full-genai']).optional(),
 });
 
@@ -82,7 +83,7 @@ export const NIBGRID_MCP_TOOLS: readonly McpToolSpec[] = [
       type: 'object',
       properties: {
         prompt: { type: 'string' },
-        genre: { type: 'string', enum: ['side-platformer', 'top-down', 'twin-stick'] },
+        genre: { type: 'string', enum: [...CANONICAL_GENRES] },
         tier: { type: 'string', enum: ['instant-draft', 'hybrid-prod', 'full-genai'] },
       },
       required: ['prompt'],

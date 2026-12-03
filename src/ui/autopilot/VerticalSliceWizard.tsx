@@ -14,6 +14,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { createDefaultMockProviderConfig, db, repository } from '../../db/database';
+import { CANONICAL_GENRES, GENRE_LABELS } from '../../domain/genre';
 import {
   createSliceJobRecord,
   runSliceDag,
@@ -61,7 +62,7 @@ const STARTER_SLICE_PROMPTS: readonly {
   },
   {
     label: 'Sunlit Meadow Quest',
-    genre: 'top-down',
+    genre: 'cozy-rpg',
     prompt:
       'Sunlit top-down pixel RPG: forest ranger hero, mossy slime and goblin enemies, grass cliff tileset, meadow parallax, oak HUD, and sanctum clearing',
   },
@@ -515,9 +516,11 @@ export function VerticalSliceWizard() {
                   onChange={(e) => setGenre(e.target.value as SliceGenre)}
                   className="w-full rounded border border-[#2E2E35] bg-[#1A1A1F] px-2.5 py-1.5 text-xs text-zinc-100"
                 >
-                  <option value="side-platformer">Side-Platformer</option>
-                  <option value="top-down">Top-Down RPG</option>
-                  <option value="twin-stick">Twin-Stick Arena</option>
+                  {CANONICAL_GENRES.map((g) => (
+                    <option key={g} value={g}>
+                      {GENRE_LABELS[g]}
+                    </option>
+                  ))}
                 </select>
               </label>
 
