@@ -15,6 +15,7 @@ import {
   type DirectorStageId,
   type DirectorStageStatus,
 } from '../../providers/entityDirector';
+import { AUTO_ROUTE_PROVIDER_ID, getProviderForTask } from '../../providers/taskRouter';
 import { useAppStore } from '../../store/useAppStore';
 
 export interface EntityDirectorModalProps {
@@ -65,6 +66,11 @@ export function EntityDirectorModal({ open, onClose, onCreated }: EntityDirector
     activeProject,
     providers,
     selectedProviderId,
+    routingTable,
+    providerAvailability,
+    setLastRoutingNotice,
+    checkAndReserveBudget,
+    recordCostLedgerEntry,
     refreshSpriteNodes,
     refreshAudioAssets,
     refreshEntities,
@@ -91,10 +97,14 @@ export function EntityDirectorModal({ open, onClose, onCreated }: EntityDirector
   // Sync default provider when modal opens
   useEffect(() => {
     if (!open) return;
-    const configuredGemini = providers.find(
-      (p) => p.kind === 'gemini' && p.enabled && p.apiKey.trim(),
-    );
-    setProviderId(configuredGemini?.id ?? selectedProviderId);
+    if (selectedProviderId === AUTO_ROUTE_PROVIDER_ID) {
+      setProviderId(AUTO_ROUTE_PROVIDER_ID);
+    } else {
+      const configuredGemini = providers.find(
+        (p) => p.kind === 'gemini' && p.enabled && p.apiKey.trim(),
+      );
+      setProviderId(configuredGemini?.id ?? selectedProviderId);
+    }
     setStep(1);
     setDraftError(null);
     setBuildError(null);
@@ -102,10 +112,17 @@ export function EntityDirectorModal({ open, onClose, onCreated }: EntityDirector
     setStages(createInitialStageMap());
   }, [open, providers, selectedProviderId]);
 
-  const activeProvider = useMemo(
-    () => providers.find((p) => p.id === providerId) ?? providers[0],
-    [providers, providerId],
+  const resolvedDraftTask = useMemo(
+    () =>
+      getProviderForTask('planning-composer', {
+        providers,
+        routingTable,
+        availability: providerAvailability,
+        overrideProviderId: providerId,
+      }),
+    [providers, routingTable, providerAvailability, providerId],
   );
+  const activeProvider = resolvedDraftTask.config;
 
   const costEstimate = useMemo(() => {
     if (!blueprint || !activeProvider) return null;
@@ -115,18 +132,53 @@ export function EntityDirectorModal({ open, onClose, onCreated }: EntityDirector
   if (!open || !activeProject || !activeProvider) return null;
 
   const handleDraftBlueprint = async () => {
+    const resolvedTask = getProviderForTask('planning-composer', {
+      providers,
+      routingTable,
+      availability: providerAvailability,
+      overrideProviderId: providerId,
+    });
+    const provider = resolvedTask.config;
+    setLastRoutingNotice(resolvedTask.fallbackNotice);
+    const estUsd = provider.kind === 'mock' ? 0 : 0.005;
+    if (!checkAndReserveBudget(estUsd, 'planning-composer')) {
+      setDraftError(useAppStore.getState().budgetBanner ?? 'Project budget cap reached.');
+      return;
+    }
+
     setDrafting(true);
     setDraftError(null);
+    const startedAt = performance.now();
     try {
       const res = await draftEntityBlueprint({
         prompt,
         genre,
         artBible: activeProject.artBible,
-        providerConfig: activeProvider,
+        providerConfig: provider,
+      });
+      recordCostLedgerEntry({
+        projectId: activeProject.id,
+        task: 'planning-composer',
+        providerId: provider.id,
+        modelId: provider.modelId,
+        estimatedUsd: estUsd,
+        actualUsd: estUsd,
+        latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),
+        status: 'completed',
       });
       setBlueprint(res.blueprint);
       setStep(2);
     } catch (err) {
+      recordCostLedgerEntry({
+        projectId: activeProject.id,
+        task: 'planning-composer',
+        providerId: provider.id,
+        modelId: provider.modelId,
+        estimatedUsd: estUsd,
+        actualUsd: 0,
+        latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),
+        status: 'failed',
+      });
       setDraftError(err instanceof Error ? err.message : 'Failed to draft entity blueprint.');
     } finally {
       setDrafting(false);
@@ -135,6 +187,20 @@ export function EntityDirectorModal({ open, onClose, onCreated }: EntityDirector
 
   const handleBuildEntity = async () => {
     if (!blueprint) return;
+    const resolvedTask = getProviderForTask('sprite-inpaint', {
+      providers,
+      routingTable,
+      availability: providerAvailability,
+      overrideProviderId: providerId,
+    });
+    const provider = resolvedTask.config;
+    setLastRoutingNotice(resolvedTask.fallbackNotice);
+    const est = estimateDirectorCost(provider.kind, blueprint, includeGdScript);
+    if (!checkAndReserveBudget(est.estimatedUsd, 'sprite-inpaint')) {
+      setBuildError(useAppStore.getState().budgetBanner ?? 'Project budget cap reached.');
+      return;
+    }
+
     const controller = new AbortController();
     abortRef.current = controller;
 
@@ -143,10 +209,11 @@ export function EntityDirectorModal({ open, onClose, onCreated }: EntityDirector
     setBuildError(null);
     setBuiltEntity(null);
     setStages(createInitialStageMap());
+    const startedAt = performance.now();
 
     try {
       const result = await executeEntityDirectorPlan(db, activeProject.id, blueprint, {
-        providerConfig: activeProvider,
+        providerConfig: provider,
         generateGdScript: includeGdScript,
         signal: controller.signal,
         onProgress: (ev: DirectorProgressEvent) => {
@@ -155,6 +222,16 @@ export function EntityDirectorModal({ open, onClose, onCreated }: EntityDirector
             [ev.stage]: { status: ev.status, detail: ev.detail },
           }));
         },
+      });
+      recordCostLedgerEntry({
+        projectId: activeProject.id,
+        task: 'sprite-inpaint',
+        providerId: provider.id,
+        modelId: provider.modelId,
+        estimatedUsd: est.estimatedUsd,
+        actualUsd: provider.kind === 'mock' ? 0 : est.estimatedUsd,
+        latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),
+        status: 'completed',
       });
 
       await Promise.all([
@@ -231,6 +308,7 @@ export function EntityDirectorModal({ open, onClose, onCreated }: EntityDirector
                   onChange={(e) => setProviderId(e.target.value)}
                   className="w-full rounded border border-[var(--border-hairline)] bg-[var(--bg-well)] px-2.5 py-1.5 text-slate-100"
                 >
+                  <option value={AUTO_ROUTE_PROVIDER_ID}>Auto-Route (Task Routing Table)</option>
                   {providers.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.displayName} ({p.kind === 'mock' ? '$0.00' : p.modelId})

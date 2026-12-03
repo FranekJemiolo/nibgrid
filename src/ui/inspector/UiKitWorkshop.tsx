@@ -42,6 +42,7 @@ import {
   type NineSliceMargins,
   type UiWidgetSlot,
 } from '../../processing/uiKitCore';
+import { AUTO_ROUTE_PROVIDER_ID, getProviderForTask } from '../../providers/taskRouter';
 import { estimateUiKitCost, generateUiKitViaAi } from '../../providers/uiKitAdapter';
 import { useAppStore } from '../../store/useAppStore';
 import {
@@ -248,13 +249,28 @@ export function UiKitWorkshop({
   onChangeConfig,
   onSaveToProject,
 }: UiKitWorkshopProps) {
-  const { syncTarget, refreshSyncTarget } = useAppStore();
+  const {
+    syncTarget,
+    refreshSyncTarget,
+    routingTable,
+    providerAvailability,
+    selectedProviderId: storeSelectedProviderId,
+    setLastRoutingNotice,
+    checkAndReserveBudget,
+    recordCostLedgerEntry,
+  } = useAppStore();
   const [mode, setMode] = useState<'procedural' | 'ai'>('procedural');
   const [aiPrompt, setAiPrompt] = useState('ornate gold-rimmed RPG frame and parchment panel');
   const [selectedProviderId, setSelectedProviderId] = useState<string>(() => {
+    if (storeSelectedProviderId === AUTO_ROUTE_PROVIDER_ID) return AUTO_ROUTE_PROVIDER_ID;
     const preferred = providers.find((p) => p.enabled && p.kind !== 'comfyui') ?? providers[0];
     return preferred?.id ?? '';
   });
+  useEffect(() => {
+    if (storeSelectedProviderId === AUTO_ROUTE_PROVIDER_ID) {
+      setSelectedProviderId(AUTO_ROUTE_PROVIDER_ID);
+    }
+  }, [storeSelectedProviderId]);
   const [aiKit, setAiKit] = useState<BakedUiKit | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
@@ -280,10 +296,17 @@ export function UiKitWorkshop({
     };
   }, []);
 
-  const activeProvider = useMemo(
-    () => providers.find((p) => p.id === selectedProviderId) ?? providers[0],
-    [providers, selectedProviderId],
+  const resolvedUiTask = useMemo(
+    () =>
+      getProviderForTask('sprite-inpaint', {
+        providers,
+        routingTable,
+        availability: providerAvailability,
+        overrideProviderId: selectedProviderId,
+      }),
+    [providers, routingTable, providerAvailability, selectedProviderId],
   );
+  const activeProvider = resolvedUiTask.config;
   const costEstimate = useMemo(
     () =>
       mode === 'procedural'
@@ -449,16 +472,27 @@ export function UiKitWorkshop({
   };
 
   const handleGenerateAi = async () => {
-    if (!activeProvider) {
-      setAiError('No provider configured for AI UI Kit generation.');
+    const resolvedTask = getProviderForTask('sprite-inpaint', {
+      providers,
+      routingTable,
+      availability: providerAvailability,
+      overrideProviderId: selectedProviderId,
+    });
+    const provider = resolvedTask.config;
+    setLastRoutingNotice(resolvedTask.fallbackNotice);
+    const est = estimateUiKitCost(provider.kind);
+    if (!checkAndReserveBudget(est.estimatedUsd, 'sprite-inpaint')) {
+      setAiError(useAppStore.getState().budgetBanner ?? 'Project budget cap reached.');
       return;
     }
+
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
     setAiBusy(true);
     setAiError(null);
     setStatusNotice(null);
+    const startedAt = performance.now();
 
     try {
       const result = await generateUiKitViaAi(
@@ -469,13 +503,33 @@ export function UiKitWorkshop({
           margins: clampedMargins,
         },
         project.artBible,
-        activeProvider,
+        provider,
         { signal: controller.signal },
       );
+      recordCostLedgerEntry({
+        projectId: project.id,
+        task: 'sprite-inpaint',
+        providerId: provider.id,
+        modelId: provider.modelId,
+        estimatedUsd: est.estimatedUsd,
+        actualUsd: provider.kind === 'mock' ? 0 : est.estimatedUsd,
+        latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),
+        status: 'completed',
+      });
       setAiKit(result.kit);
       setMode('ai');
       setStatusNotice(`Generated 7-slot UI Kit via ${result.providerLabel}.`);
     } catch (err) {
+      recordCostLedgerEntry({
+        projectId: project.id,
+        task: 'sprite-inpaint',
+        providerId: provider.id,
+        modelId: provider.modelId,
+        estimatedUsd: est.estimatedUsd,
+        actualUsd: 0,
+        latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),
+        status: 'failed',
+      });
       if (err instanceof DOMException && err.name === 'AbortError') {
         setStatusNotice('UI Kit generation cancelled.');
       } else {
@@ -664,10 +718,15 @@ export function UiKitWorkshop({
             <div className="flex items-center gap-1.5">
               <select
                 data-testid="uikit-ai-provider-select"
-                value={activeProvider?.id ?? ''}
+                value={
+                  selectedProviderId === AUTO_ROUTE_PROVIDER_ID
+                    ? AUTO_ROUTE_PROVIDER_ID
+                    : (activeProvider?.id ?? '')
+                }
                 onChange={(e) => setSelectedProviderId(e.target.value)}
                 className="min-w-0 flex-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-well)] px-2 py-1 text-[11px] text-slate-200"
               >
+                <option value={AUTO_ROUTE_PROVIDER_ID}>Auto-Route (Task Routing Table)</option>
                 {providers.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.displayName}

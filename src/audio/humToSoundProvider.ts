@@ -1,6 +1,7 @@
 import { base64ToUint8, uint8ToBase64 } from '../processing/png';
-import { ProviderError, classifyProviderError } from '../providers/errors';
+import { ProviderError } from '../providers/errors';
 import { DEFAULT_GEMINI_BASE_URL } from '../providers/geminiProvider';
+import { postRoutedModelJson } from '../providers/routedTransport';
 import {
   CONTOUR_TIMBRE_RESPONSE_SCHEMA,
   type ContourTimbrePatch,
@@ -203,41 +204,15 @@ async function postGeminiJson(
   providerId: string,
   signal?: AbortSignal,
 ): Promise<Record<string, unknown>> {
-  const secrets = [apiKey];
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': apiKey,
-      },
-      body: JSON.stringify(payload),
-      signal,
-    });
-  } catch (err) {
-    throw classifyProviderError(err, {
-      providerId,
-      providerKind: 'gemini',
-      endpointUrl: url,
-      secrets,
-    });
-  }
-
-  if (!response.ok) {
-    const responseText = await response.text().catch(() => '');
-    throw classifyProviderError(
-      { status: response.status, responseText },
-      {
-        providerId,
-        providerKind: 'gemini',
-        endpointUrl: url,
-        secrets,
-      },
-    );
-  }
-
-  return (await response.json()) as Record<string, unknown>;
+  const { json } = await postRoutedModelJson({
+    url,
+    payload,
+    apiKey,
+    providerId,
+    providerKind: 'gemini',
+    signal,
+  });
+  return json;
 }
 
 function extractFirstTextPart(json: Record<string, unknown>): string | null {

@@ -30,7 +30,7 @@ import {
   isLocalOpenAiEndpoint,
   type OpenAiCompatiblePreset,
 } from '../../providers/openaiCompatibleProvider';
-import { resolveProviderAdapter } from '../../providers/registry';
+import { createVaultProviderConfig, testVaultProviderConnection } from '../../providers/taskRouter';
 import { useAppStore } from '../../store/useAppStore';
 
 type ConfigurableKind = Exclude<ProviderKind, 'mock' | 'antigravity-agent'>;
@@ -175,23 +175,19 @@ export function ProviderVaultModal() {
       setBridgeSessionToken(id, trimmedKey);
     }
 
-    const newConfig: ProviderConfig = {
+    const newConfig = createVaultProviderConfig({
       id,
       kind,
       displayName: trimmedName,
       modelId: modelId.trim() || defaults.modelId,
       endpointUrl: endpointUrl.trim(),
       apiKey: persistKeyInDb ? trimmedKey : '',
-      enabled: true,
       customWorkflowJson: kind === 'comfyui' ? customWorkflowJson.trim() : undefined,
-      capabilities: {
-        supportsInpaint: defaults.supportsInpaint,
-        supportsMultiRef: defaults.supportsMultiRef,
-        supportsSeed: defaults.supportsSeed,
-        isLocal,
-      },
-      updatedAt: new Date().toISOString(),
-    };
+      supportsInpaint: defaults.supportsInpaint,
+      supportsMultiRef: defaults.supportsMultiRef,
+      supportsSeed: defaults.supportsSeed,
+      isLocal,
+    });
 
     try {
       await saveProvider(newConfig);
@@ -204,8 +200,7 @@ export function ProviderVaultModal() {
   const handleTestConnection = async (provider: ProviderConfig) => {
     setTestingId(provider.id);
     try {
-      const adapter = resolveProviderAdapter(provider);
-      const res = await adapter.testConnection(provider);
+      const res = await testVaultProviderConnection(provider);
       setTestResult((prev) => ({
         ...prev,
         [provider.id]: {

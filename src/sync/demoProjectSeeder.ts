@@ -1,9 +1,6 @@
 import { createDefaultGameDataRegistry, GameDataRegistrySchema } from '../data/gameDataSchemas';
-import {
-  NibgridRepository,
-  createDefaultMockProviderConfig,
-  type NibgridDatabase,
-} from '../db/database';
+import { NibgridRepository, type NibgridDatabase } from '../db/database';
+import { getProviderForTask } from '../providers/taskRouter';
 import {
   SpriteNodeSchema,
   createDefaultPostProcessConfig,
@@ -131,7 +128,7 @@ export async function seedCrimsonWhiskerDemoProject(
   const job = createSliceJobRecord(latestWithRef.id, demoBlueprint, 'instant-draft');
   await repo.saveSliceJob(job);
 
-  const mockProvider = createDefaultMockProviderConfig();
+  const mockProvider = getProviderForTask('planning-composer', { forceMock: true }).config;
   const executor = createSliceNodeExecutor({
     database,
     projectId: latestWithRef.id,

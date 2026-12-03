@@ -62,7 +62,7 @@ import {
 } from '../../providers/antigravityProvider';
 import type { BridgeCritiqueResponse } from '../../providers/bridgeContract';
 import { ProviderError } from '../../providers/errors';
-import { resolveProviderAdapter } from '../../providers/registry';
+import { getProviderForTask } from '../../providers/taskRouter';
 import type { GoldenReferencePayload } from '../../providers/types';
 import { useAppStore } from '../../store/useAppStore';
 import { normalizeSketchInWorker } from '../../workers/normalizeClient';
@@ -221,6 +221,11 @@ export function SpriteStudio() {
     providers,
     selectedProviderId,
     setSelectedProviderId,
+    routingTable,
+    providerAvailability,
+    setLastRoutingNotice,
+    checkAndReserveBudget,
+    recordCostLedgerEntry,
     studioAdherence: adherence,
     setStudioAdherence: setAdherence,
     studioVariantCount: variantCount,
@@ -886,9 +891,36 @@ export function SpriteStudio() {
 
   const handleGenerate = async () => {
     if (!activeProject || isGenerating) return;
-    const providerConfig = providers.find((p) => p.id === selectedProviderId) ?? providers[0];
-    if (!providerConfig) {
-      setStatusMessage('No provider configured in Provider Vault.');
+    const resolvedTask = getProviderForTask('sprite-inpaint', {
+      providers,
+      routingTable,
+      availability: providerAvailability,
+      overrideProviderId: selectedProviderId,
+    });
+    const providerConfig = resolvedTask.config;
+    const adapter = resolvedTask.adapter;
+    setLastRoutingNotice(resolvedTask.fallbackNotice);
+
+    const compiledForBudget = compilePrompt(activeProject.artBible, {
+      adherence,
+      promptDelta,
+      sheetLayout: sheetMode,
+    });
+    const budgetEst = adapter.estimateCost({
+      config: providerConfig,
+      artBible: activeProject.artBible,
+      sketchRgba: new Uint8ClampedArray(4),
+      sketchWidth: targetWidth,
+      sketchHeight: targetHeight,
+      sketchSha256: '0'.repeat(64),
+      seed,
+      adherence,
+      promptDelta,
+      compiledPrompt: compiledForBudget.fullCompiledPrompt,
+      variantCount,
+    });
+    if (!checkAndReserveBudget(budgetEst.estimatedUsd)) {
+      setStatusMessage(useAppStore.getState().budgetBanner ?? 'Project budget cap reached.');
       return;
     }
 
@@ -956,7 +988,6 @@ export function SpriteStudio() {
         promptDelta,
         sheetLayout: sheetMode,
       });
-      const adapter = resolveProviderAdapter(providerConfig);
       const goldenReferenceImages = await loadGoldenReferencePayloads();
       if (providerConfig.kind === 'antigravity-bridge') {
         const decision = selectStatefulInteractionChain(parentNode, providerConfig.id);
@@ -971,6 +1002,7 @@ export function SpriteStudio() {
 
       if (isStaleOrAborted()) return;
 
+      const genStart = performance.now();
       const outputs = await adapter.generate(
         {
           config: providerConfig,
@@ -990,6 +1022,17 @@ export function SpriteStudio() {
         },
         abortController.signal,
       );
+      const genLatencyMs = Math.max(0, Math.round(performance.now() - genStart));
+      recordCostLedgerEntry({
+        projectId: startedProjectId,
+        task: 'sprite-inpaint',
+        providerId: providerConfig.id,
+        modelId: providerConfig.modelId,
+        estimatedUsd: budgetEst.estimatedUsd,
+        actualUsd: budgetEst.estimatedUsd,
+        latencyMs: genLatencyMs,
+        status: 'completed',
+      });
 
       if (isStaleOrAborted()) return;
 
@@ -1141,8 +1184,34 @@ export function SpriteStudio() {
 
   const handleInpaint = async () => {
     if (!activeProject || isGenerating || !activeViewportNode || maskPixelCount === 0) return;
-    const providerConfig = providers.find((p) => p.id === selectedProviderId) ?? providers[0];
-    if (!providerConfig) return;
+    const resolvedTask = getProviderForTask('sprite-inpaint', {
+      providers,
+      routingTable,
+      availability: providerAvailability,
+      overrideProviderId: selectedProviderId,
+    });
+    const providerConfig = resolvedTask.config;
+    const adapter = resolvedTask.adapter;
+    setLastRoutingNotice(resolvedTask.fallbackNotice);
+
+    const compiled = compilePrompt(activeProject.artBible, { adherence, promptDelta });
+    const budgetEst = adapter.estimateCost({
+      config: providerConfig,
+      artBible: activeProject.artBible,
+      sketchRgba: new Uint8ClampedArray(4),
+      sketchWidth: targetWidth,
+      sketchHeight: targetHeight,
+      sketchSha256: activeViewportNode.sketchSha256,
+      seed,
+      adherence,
+      promptDelta,
+      compiledPrompt: compiled.fullCompiledPrompt,
+      variantCount: 1,
+    });
+    if (!checkAndReserveBudget(budgetEst.estimatedUsd)) {
+      setStatusMessage(useAppStore.getState().budgetBanner ?? 'Project budget cap reached.');
+      return;
+    }
 
     const startedProjectId = activeProject.id;
     const isStaleOrAborted = () =>
@@ -1170,12 +1239,11 @@ export function SpriteStudio() {
       }
       const maskBlob = rgbaToPngBlob(maskRgba, targetWidth, targetHeight);
 
-      const compiled = compilePrompt(activeProject.artBible, { adherence, promptDelta });
-      const adapter = resolveProviderAdapter(providerConfig);
       const goldenReferenceImages = await loadGoldenReferencePayloads();
 
       if (isStaleOrAborted()) return;
 
+      const inpaintStart = performance.now();
       const outputs = await adapter.inpaint(
         {
           config: providerConfig,
@@ -1196,6 +1264,17 @@ export function SpriteStudio() {
         },
         abortController.signal,
       );
+      const inpaintLatencyMs = Math.max(0, Math.round(performance.now() - inpaintStart));
+      recordCostLedgerEntry({
+        projectId: startedProjectId,
+        task: 'sprite-inpaint',
+        providerId: providerConfig.id,
+        modelId: providerConfig.modelId,
+        estimatedUsd: budgetEst.estimatedUsd,
+        actualUsd: budgetEst.estimatedUsd,
+        latencyMs: inpaintLatencyMs,
+        status: 'completed',
+      });
 
       if (isStaleOrAborted()) return;
 

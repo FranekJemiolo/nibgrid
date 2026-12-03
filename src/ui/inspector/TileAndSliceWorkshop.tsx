@@ -25,7 +25,7 @@ import {
 import type { RgbaBuffer } from '../../processing/types';
 import { classifyProviderError } from '../../providers/errors';
 import { offlineMockProvider } from '../../providers/mockProvider';
-import { resolveProviderAdapter } from '../../providers/registry';
+import { getProviderForTask } from '../../providers/taskRouter';
 import { useAppStore } from '../../store/useAppStore';
 
 export type TileSliceWorkshopMode = 'tile' | 'nineslice';
@@ -307,11 +307,17 @@ export function TileAndSliceWorkshop({
     setIsInpainting(true);
     setStatusMessage('Running seamless cross-seam inpaint...');
 
-    const selected = providers.find((p) => p.id === selectedProviderId) ?? providers[0];
-    const resolved = selected ? resolveProviderAdapter(selected) : offlineMockProvider;
-    const useMockFallback = !selected || !resolved.capabilities.supportsInpaint;
-    const adapter = useMockFallback ? offlineMockProvider : resolved;
-    const activeProviderConfig = selected!;
+    const { routingTable, providerAvailability, setLastRoutingNotice } = useAppStore.getState();
+    const resolvedTask = getProviderForTask('sprite-inpaint', {
+      providers,
+      routingTable,
+      availability: providerAvailability,
+      overrideProviderId: selectedProviderId,
+    });
+    setLastRoutingNotice(resolvedTask.fallbackNotice);
+    const useMockFallback = !resolvedTask.adapter.capabilities.supportsInpaint;
+    const adapter = useMockFallback ? offlineMockProvider : resolvedTask.adapter;
+    const activeProviderConfig = resolvedTask.config;
 
     try {
       const compiled = compilePrompt(project.artBible, {
@@ -387,14 +393,13 @@ export function TileAndSliceWorkshop({
           : `Healed cross-seam via ${adapter.displayName}. Click Un-Wrap & Commit.`,
       );
     } catch (error) {
-      const classified =
-        selected && !(error instanceof Error && error.message.includes('zero images'))
-          ? classifyProviderError(error, {
-              providerId: selected.id,
-              providerKind: selected.kind,
-              endpointUrl: selected.endpointUrl,
-            })
-          : error;
+      const classified = !(error instanceof Error && error.message.includes('zero images'))
+        ? classifyProviderError(error, {
+            providerId: activeProviderConfig.id,
+            providerKind: activeProviderConfig.kind,
+            endpointUrl: activeProviderConfig.endpointUrl,
+          })
+        : error;
       setErrorMessage(classified instanceof Error ? classified.message : 'Seam inpaint failed.');
     } finally {
       setIsInpainting(false);

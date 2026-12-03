@@ -12,7 +12,7 @@ import {
   Sparkles,
   XCircle,
 } from 'lucide-react';
-import { createDefaultMockProviderConfig, db, repository } from '../../db/database';
+import { db, repository } from '../../db/database';
 import {
   draftGameDesignSpec,
   validateGameDesignSpecCoherence,
@@ -34,6 +34,7 @@ import {
   type SliceGenre,
   type SliceScope,
 } from '../../processing/verticalSliceSchema';
+import { getProviderForTask } from '../../providers/taskRouter';
 import {
   buildMockVerticalSliceBlueprint,
   collectVerticalSliceGodotSyncFiles,
@@ -106,6 +107,9 @@ export function DirectorStudioView() {
     sliceJobs,
     providers,
     selectedProviderId,
+    routingTable,
+    providerAvailability,
+    setLastRoutingNotice,
     navigate,
     saveSliceJobRecord,
     refreshProjects,
@@ -230,10 +234,18 @@ export function DirectorStudioView() {
     [previewBlueprint, tier],
   );
 
-  const selectedProvider = useMemo(() => {
-    if (tier === 'instant-draft') return createDefaultMockProviderConfig();
-    return providers.find((p) => p.id === selectedProviderId) ?? createDefaultMockProviderConfig();
-  }, [providers, selectedProviderId, tier]);
+  const resolvedDirectorTask = useMemo(
+    () =>
+      getProviderForTask('planning-composer', {
+        providers,
+        routingTable,
+        availability: providerAvailability,
+        overrideProviderId: selectedProviderId,
+        forceMock: tier === 'instant-draft',
+      }),
+    [providers, routingTable, providerAvailability, selectedProviderId, tier],
+  );
+  const selectedProvider = resolvedDirectorTask.config;
 
   if (!activeProject) {
     return (
@@ -265,12 +277,22 @@ export function DirectorStudioView() {
     setSyncMessage(null);
 
     try {
+      const startResolved = getProviderForTask('planning-composer', {
+        providers,
+        routingTable,
+        availability: providerAvailability,
+        overrideProviderId: selectedProviderId,
+        forceMock: startJob.tier === 'instant-draft',
+      });
+      setLastRoutingNotice(startResolved.fallbackNotice);
       const executor = createSliceNodeExecutor({
         database: db,
         projectId: startJob.projectId,
         tier: startJob.tier,
-        providerConfig:
-          startJob.tier === 'instant-draft' ? createDefaultMockProviderConfig() : selectedProvider,
+        providerConfig: startResolved.config,
+        routingTable,
+        availability: providerAvailability,
+        overrideProviderId: selectedProviderId,
       });
 
       const finalJob = await runSliceDag(startJob, executor, {
@@ -300,12 +322,11 @@ export function DirectorStudioView() {
     setErrorMsg(null);
     setSyncMessage(null);
     try {
-      const plannerProvider =
-        tier === 'instant-draft' ? createDefaultMockProviderConfig() : selectedProvider;
+      setLastRoutingNotice(resolvedDirectorTask.fallbackNotice);
       const drafted = await draftVerticalSliceBlueprint({
         prompt,
         genre,
-        providerConfig: plannerProvider,
+        providerConfig: selectedProvider,
       });
       const enrichedBlueprint = {
         ...drafted.blueprint,

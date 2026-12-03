@@ -932,4 +932,29 @@
 - **Procedure for local run:** Start `ollama serve` (with `OLLAMA_ORIGINS="*"` if serving browser origin), click **Ping Providers** in **Models** (`ModelProvidersPanel`) and run a **Composer** (`Cmd/Ctrl+L`) prompt using the **Ollama (Local)** preset, then record the served model name (e.g. `qwen2.5-coder:14b`) and observed latency here:
   - Model: `_pending manual check_` · Ping latency: `_pending_` ms · Composer turn latency: `_pending_` ms.
 
+---
+
+## Milestone 73 (2026-12-03): Enforced 10-Task Routing, Cost/Latency Ledger, Budget Cap & CI Routing Guard
+
+### Architectural Decisions & Trade-Offs
+
+- **Single Enforced Task Router (`src/providers/taskRouter.ts`, `src/providers/routedTransport.ts`, `src/store/useAppStore.ts`):** Added `getProviderForTask(task, opts)` backed by `resolveModelRoute()`, auto-switching `selectedProviderId` to `AUTO_ROUTE_PROVIDER_ID` (`'auto-route'`) when per-task routes are edited in `ModelProvidersPanel.tsx` and keeping static `Auto-Route (Task Routing Table)` option labels across workshops. Wired every generation, Composer, Director, audio, hum-to-sound, shader, room, Vision QA, Entity Director, UI Kit, Parallax, Pose, and Inpaint call site through `getProviderForTask()` / `postRoutedModelJson()`. Unreachable routes fall back cleanly to offline mock and surface a dismissible `routing-fallback-notice` banner in `src/App.tsx`.
+- **Per-Task Cost/Latency Ledger & Project Budget Cap (`src/providers/costLedger.ts`, `src/ui/settings/ModelProvidersPanel.tsx`, `src/App.tsx`):** Implemented `ProjectCostLedger`, `runBudgetedBatch()`, and `aggregateLedgerByTask()` paired with Zustand budget reservation (`checkAndReserveBudget`) and ledger tracking (`recordCostLedgerEntry`, `clearCostLedger`, `setBudgetCapUsd`), halting batches before exceeding `budgetCapUsd`, cleaning up orphaned blobs cleanly, and rendering `cost-ledger-panel` + `budget-cap-banner`.
+- **Static CI Routing Guard (`scripts/verify-routing.ts`, `package.json`):** Registered `scripts/verify-routing.ts` inside `npm run verify:parity` so CI fails if any file in `src/**/*.{ts,tsx}` outside `src/providers/` calls `resolveProviderAdapter()`, constructs a `ProviderConfig` directly, or calls raw `fetch()` against a model endpoint.
+
+### Verification Results
+
+- `grep -rn "?key=" src packages --include="*.ts" --include="*.tsx"`: `0` matches.
+- `npm run format:check`: passed.
+- `npm run typecheck`: passed (`tsc --noEmit`, `0` errors).
+- `npm run lint`: passed (`eslint .`, `0` errors).
+- `npm run verify:parity`: passed (`verify-parity` `ok: true`, `tabCount: 21`, `studioToolCount: 13`, `mcpToolCount: 14`; `verify-routing` `ok: true`, `scannedFiles: 252`, `violations: []`).
+- `npm run test:unit`: passed (`104` test files, `360/360` tests passed, including `tests/unit/m73-routing.test.ts`).
+- `python3 -m unittest tests/unit/test_nibgrid_bridge.py -v`: passed (`6/6` tests).
+- `npm run test:e2e`: passed (`81/81` Chromium Playwright tests passed, including `tests/e2e/m73-routing-e2e.spec.ts` verifying per-task Ollama vs Gemini routing isolation and `$0.10` budget cap enforcement with `0` orphan blobs).
+- `VITE_BASE_PATH=/nibgrid/ npm run build`: passed.
+- `npm run build:ext`: passed.
+- `npm run export:demo-godot -- /tmp/crimson-whisker-godot`: passed (`137` files, `112` checked references, `0` broken references).
+
+
 

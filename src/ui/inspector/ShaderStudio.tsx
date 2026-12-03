@@ -34,6 +34,7 @@ import { encodeRgbaToPngBytes } from '../../processing/png';
 import { computeArtBibleHash } from '../../processing/projectAudit';
 import type { RgbaBuffer } from '../../processing/types';
 import { estimateShaderGenerationCost, generateGdShader } from '../../providers/shaderGenerator';
+import { getProviderForTask } from '../../providers/taskRouter';
 import { useUxModeStore } from '../../state/uxModeStore';
 import { useAppStore } from '../../store/useAppStore';
 import {
@@ -133,7 +134,12 @@ export function ShaderStudio({
     return providers;
   }, [providers]);
 
+  const routingTable = useAppStore((s) => s.routingTable);
+  const providerAvailability = useAppStore((s) => s.providerAvailability);
+  const storeSelectedProviderId = useAppStore((s) => s.selectedProviderId);
+
   const [selectedProviderId, setSelectedProviderId] = useState<string>(() => {
+    if (storeSelectedProviderId) return storeSelectedProviderId;
     const gemini = enabledProviders.find((p) => p.kind === 'gemini' && p.apiKey.trim().length > 0);
     if (gemini) return gemini.id;
     const bridge = enabledProviders.find((p) => p.kind === 'antigravity-bridge');
@@ -143,24 +149,13 @@ export function ShaderStudio({
 
   const activeProvider = useMemo(
     () =>
-      enabledProviders.find((p) => p.id === selectedProviderId) ??
-      enabledProviders[0] ?? {
-        id: 'mock',
-        kind: 'mock' as const,
-        displayName: 'Offline Mock',
-        modelId: 'mock-v1',
-        endpointUrl: 'mock://local',
-        apiKey: '',
-        enabled: true,
-        capabilities: {
-          supportsInpaint: false,
-          supportsMultiRef: false,
-          supportsSeed: true,
-          isLocal: true,
-        },
-        updatedAt: new Date().toISOString(),
-      },
-    [enabledProviders, selectedProviderId],
+      getProviderForTask('mechanics-coder', {
+        providers: enabledProviders,
+        routingTable,
+        availability: providerAvailability,
+        overrideProviderId: selectedProviderId,
+      }).config,
+    [enabledProviders, routingTable, providerAvailability, selectedProviderId],
   );
 
   const [codeTab, setCodeTab] = useState<'gdshader' | 'tres'>('gdshader');

@@ -1,7 +1,8 @@
 import type { ProviderConfig } from '../domain/schemas';
 import { base64ToUint8 } from '../processing/png';
-import { ProviderError, classifyProviderError } from '../providers/errors';
+import { ProviderError } from '../providers/errors';
 import { DEFAULT_GEMINI_BASE_URL } from '../providers/geminiProvider';
+import { postRoutedModelJson } from '../providers/routedTransport';
 import { decodeWav16 } from './pcmPostProcess';
 import { PROCEDURAL_SFX_RESPONSE_SCHEMA, parseAndClampSynthParams } from './synthResponseSchema';
 import type { GoogleAudioRoute, PcmBuffer, ProceduralSfxParams } from './types';
@@ -245,7 +246,6 @@ export async function invokeGoogleAudioRoute(input: {
 }): Promise<GoogleAudioGenerationResult> {
   const providerId = input.providerId ?? 'gemini-audio';
   const baseUrl = baseUrlOrDefault(input.baseUrl);
-  const secrets = [input.apiKey];
 
   let reqSpec: { readonly url: string; readonly payload: Record<string, unknown> };
   if (input.route === 'lyria-clip' || input.route === 'lyria-full') {
@@ -272,40 +272,14 @@ export async function invokeGoogleAudioRoute(input: {
     });
   }
 
-  let response: Response;
-  try {
-    response = await fetch(reqSpec.url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': input.apiKey,
-      },
-      body: JSON.stringify(reqSpec.payload),
-      signal: input.signal,
-    });
-  } catch (err) {
-    throw classifyProviderError(err, {
-      providerId,
-      providerKind: 'gemini',
-      endpointUrl: reqSpec.url,
-      secrets,
-    });
-  }
-
-  if (!response.ok) {
-    const responseText = await response.text().catch(() => '');
-    throw classifyProviderError(
-      { status: response.status, responseText },
-      {
-        providerId,
-        providerKind: 'gemini',
-        endpointUrl: reqSpec.url,
-        secrets,
-      },
-    );
-  }
-
-  const json = (await response.json()) as Record<string, unknown>;
+  const { json } = await postRoutedModelJson({
+    url: reqSpec.url,
+    payload: reqSpec.payload,
+    apiKey: input.apiKey,
+    providerId,
+    providerKind: 'gemini',
+    signal: input.signal,
+  });
 
   if (input.route === 'gemini-to-synth') {
     const candidates = Array.isArray(json.candidates) ? json.candidates : [];

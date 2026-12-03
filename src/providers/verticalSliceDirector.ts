@@ -52,6 +52,8 @@ import {
   type SliceGenre,
   type VerticalSliceBlueprint,
 } from '../processing/verticalSliceSchema';
+import type { TaskRoutingTable } from '../../packages/model-router/src/routerCore';
+import { getProviderForTask } from './taskRouter';
 import {
   collectAndValidateProjectGodotSyncFiles,
   collectEntitySyncFiles,
@@ -335,13 +337,39 @@ export function createSliceNodeExecutor(params: {
   readonly projectId: string;
   readonly tier: SliceExecutionTier;
   readonly providerConfig: ProviderConfig;
+  readonly routingTable?: TaskRoutingTable;
+  readonly availability?: Readonly<Record<string, boolean>>;
+  readonly overrideProviderId?: string;
 }): SliceNodeExecutor {
   const { database, projectId, tier, providerConfig } = params;
   const mockProvider = createDefaultMockProviderConfig();
   const repo = new NibgridRepository(database);
 
-  const spriteProvider = tier === 'instant-draft' ? mockProvider : providerConfig;
-  const fullGenAiProvider = tier === 'full-genai' ? providerConfig : mockProvider;
+  const resolveForNode = (
+    task:
+      | 'sprite-inpaint'
+      | 'level-architect'
+      | 'vision-qa'
+      | 'narrative-writer'
+      | 'music-composer'
+      | 'playtest-agent',
+    forceMock: boolean,
+  ): ProviderConfig => {
+    if (forceMock) return mockProvider;
+    if (!params.routingTable && !params.overrideProviderId) {
+      return providerConfig;
+    }
+    return getProviderForTask(task, {
+      providers: [providerConfig],
+      routingTable: params.routingTable,
+      availability: params.availability,
+      overrideProviderId: params.overrideProviderId,
+      forceMock,
+    }).config;
+  };
+
+  const spriteProvider = resolveForNode('sprite-inpaint', tier === 'instant-draft');
+  const fullGenAiProvider = resolveForNode('sprite-inpaint', tier !== 'full-genai');
 
   return async (node: SliceDagNode, job: SliceJobRecord, signal?: AbortSignal) => {
     throwIfAborted(signal);

@@ -19,6 +19,8 @@ import type {
 } from '../../processing/artDirectorQaSchema';
 import { packQaContactSheets, type QaSpriteEntry } from '../../processing/qaContactSheet';
 import { estimateArtDirectorQaCost, runArtDirectorQaPass } from '../../providers/artDirectorQa';
+import { AUTO_ROUTE_PROVIDER_ID, getProviderForTask } from '../../providers/taskRouter';
+import { useAppStore } from '../../store/useAppStore';
 
 export interface ArtDirectorQaPanelProps {
   project: Project;
@@ -60,7 +62,22 @@ export function ArtDirectorQaPanel({
   onReportUpdated,
   onFixFinding,
 }: ArtDirectorQaPanelProps) {
-  const [providerId, setProviderId] = useState<string>('offline-mock');
+  const {
+    routingTable,
+    providerAvailability,
+    selectedProviderId: storeSelectedProviderId,
+    setLastRoutingNotice,
+    checkAndReserveBudget,
+    recordCostLedgerEntry,
+  } = useAppStore();
+  const [providerId, setProviderId] = useState<string>(() =>
+    storeSelectedProviderId === AUTO_ROUTE_PROVIDER_ID ? AUTO_ROUTE_PROVIDER_ID : 'offline-mock',
+  );
+  useEffect(() => {
+    if (storeSelectedProviderId === AUTO_ROUTE_PROVIDER_ID) {
+      setProviderId(AUTO_ROUTE_PROVIDER_ID);
+    }
+  }, [storeSelectedProviderId]);
   const [pageIdx, setPageIdx] = useState(0);
   const [selectedIndexLabel, setSelectedIndexLabel] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
@@ -76,6 +93,7 @@ export function ArtDirectorQaPanel({
   }, [providers]);
 
   useEffect(() => {
+    if (providerId === AUTO_ROUTE_PROVIDER_ID) return;
     if (qaProviders.length === 0) return;
     if (qaProviders.some((p) => p.id === providerId)) return;
     const preferred =
@@ -89,7 +107,17 @@ export function ArtDirectorQaPanel({
   const safePageIdx = Math.min(pageIdx, Math.max(0, sheets.length - 1));
   const activeSheet = sheets[safePageIdx];
 
-  const selectedProvider = qaProviders.find((p) => p.id === providerId) ?? qaProviders[0];
+  const resolvedQaTask = useMemo(
+    () =>
+      getProviderForTask('vision-qa', {
+        providers: qaProviders,
+        routingTable,
+        availability: providerAvailability,
+        overrideProviderId: providerId,
+      }),
+    [qaProviders, routingTable, providerAvailability, providerId],
+  );
+  const selectedProvider = resolvedQaTask.config;
   const costEstimate = estimateArtDirectorQaCost(
     selectedProvider?.kind ?? 'mock',
     Math.max(1, sheets.length),
@@ -116,20 +144,55 @@ export function ArtDirectorQaPanel({
   }, [activeSheet, project.artBible.artMode]);
 
   const handleRunQa = async (forceRefresh: boolean) => {
-    if (!selectedProvider || entries.length === 0 || running) return;
+    if (entries.length === 0 || running) return;
+    const resolvedTask = getProviderForTask('vision-qa', {
+      providers: qaProviders,
+      routingTable,
+      availability: providerAvailability,
+      overrideProviderId: providerId,
+    });
+    const provider = resolvedTask.config;
+    setLastRoutingNotice(resolvedTask.fallbackNotice);
+    const est = estimateArtDirectorQaCost(provider.kind, Math.max(1, sheets.length));
+    if (!checkAndReserveBudget(est.estimatedUsd, 'vision-qa')) {
+      setErrorMsg(useAppStore.getState().budgetBanner ?? 'Project budget cap reached.');
+      return;
+    }
+
     setRunning(true);
     setErrorMsg(null);
+    const startedAt = performance.now();
     try {
       const outcome = await runArtDirectorQaPass(
         db,
         project.id,
         entries,
         project.artBible,
-        selectedProvider,
+        provider,
         { forceRefresh },
       );
+      recordCostLedgerEntry({
+        projectId: project.id,
+        task: 'vision-qa',
+        providerId: provider.id,
+        modelId: provider.modelId,
+        estimatedUsd: est.estimatedUsd,
+        actualUsd: outcome.fromCache || provider.kind === 'mock' ? 0 : est.estimatedUsd,
+        latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),
+        status: 'completed',
+      });
       onReportUpdated(outcome.report, outcome.fromCache);
     } catch (err) {
+      recordCostLedgerEntry({
+        projectId: project.id,
+        task: 'vision-qa',
+        providerId: provider.id,
+        modelId: provider.modelId,
+        estimatedUsd: est.estimatedUsd,
+        actualUsd: 0,
+        latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),
+        status: 'failed',
+      });
       setErrorMsg(err instanceof Error ? err.message : 'Visual QA run failed.');
     } finally {
       setRunning(false);
@@ -183,10 +246,15 @@ export function ArtDirectorQaPanel({
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <select
             data-testid="qa-provider-select"
-            value={selectedProvider?.id ?? ''}
+            value={
+              providerId === AUTO_ROUTE_PROVIDER_ID
+                ? AUTO_ROUTE_PROVIDER_ID
+                : (selectedProvider?.id ?? '')
+            }
             onChange={(e) => setProviderId(e.target.value)}
             className="rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-slate-200"
           >
+            <option value={AUTO_ROUTE_PROVIDER_ID}>Auto-Route (Task Routing Table)</option>
             {qaProviders.map((provider) => (
               <option key={provider.id} value={provider.id}>
                 {provider.displayName}

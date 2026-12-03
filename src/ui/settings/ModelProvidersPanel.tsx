@@ -1,26 +1,26 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
   CheckCircle2,
   Cpu,
+  DollarSign,
   Download,
   Link2,
   PlugZap,
   RefreshCw,
   ShieldCheck,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import {
-  TaskRoutingTableSchema,
   createDefaultModelProfiles,
-  createDefaultTaskRoutingTable,
   probeModelProviderHealth,
   resolveModelRoute,
   type ModelProviderProfile,
   type ModelTaskKind,
   type ProviderHealthStatus,
-  type TaskRoutingTable,
 } from '../../../packages/model-router/src/routerCore';
 import {
   createDefaultLocalStudioConfig,
@@ -29,9 +29,10 @@ import {
   type LocalStudioConfig,
 } from '../../../packages/vscode-extension/src/firstRunConfig';
 import { getActiveHostAdapter } from '../../platform/browserHostAdapter';
+import { aggregateLedgerByTask, roundUsd } from '../../providers/costLedger';
+import { deriveProfileAvailability, loadPersistedRoutingTable } from '../../providers/taskRouter';
 import { useAppStore } from '../../store/useAppStore';
 
-const ROUTING_STORAGE_KEY = 'nibgrid.modelRouter.v1';
 const LOCAL_CONFIG_STORAGE_KEY = 'nibgrid.localConfig.v1';
 
 const TASK_LABELS: Record<ModelTaskKind, { readonly title: string; readonly subtitle: string }> = {
@@ -77,19 +78,6 @@ const TASK_LABELS: Record<ModelTaskKind, { readonly title: string; readonly subt
   },
 };
 
-function loadPersistedRoutingTable(): TaskRoutingTable {
-  if (typeof window === 'undefined') return createDefaultTaskRoutingTable();
-  try {
-    const raw = window.localStorage.getItem(ROUTING_STORAGE_KEY);
-    if (!raw) return createDefaultTaskRoutingTable();
-    const parsed = JSON.parse(raw) as unknown;
-    const valid = TaskRoutingTableSchema.safeParse(parsed);
-    return valid.success ? valid.data : createDefaultTaskRoutingTable();
-  } catch {
-    return createDefaultTaskRoutingTable();
-  }
-}
-
 function loadPersistedLocalConfig(): LocalStudioConfig {
   if (typeof window === 'undefined') return createDefaultLocalStudioConfig();
   try {
@@ -102,10 +90,23 @@ function loadPersistedLocalConfig(): LocalStudioConfig {
 }
 
 export function ModelProvidersPanel() {
-  const { modelSettingsOpen, setModelSettingsOpen, providers, activeProject } = useAppStore();
+  const {
+    modelSettingsOpen,
+    setModelSettingsOpen,
+    providers,
+    activeProject,
+    routingTable,
+    setRoutingTable,
+    providerAvailability,
+    setProviderAvailability,
+    budgetCapUsd,
+    setBudgetCapUsd,
+    costLedgerEntries,
+    clearCostLedger,
+    budgetBanner,
+  } = useAppStore();
 
   const [profiles] = useState<ModelProviderProfile[]>(() => createDefaultModelProfiles());
-  const [routingTable, setRoutingTable] = useState<TaskRoutingTable>(loadPersistedRoutingTable);
   const [localConfig, setLocalConfig] = useState<LocalStudioConfig>(loadPersistedLocalConfig);
   const [portableSettingsDraft, setPortableSettingsDraft] = useState<string>(() =>
     exportPortableSettingsJson({
@@ -114,19 +115,9 @@ export function ModelProvidersPanel() {
     }),
   );
   const [portableStatus, setPortableStatus] = useState<string | null>(null);
-  const [availability, setAvailability] = useState<Record<string, boolean>>({});
   const [healthMap, setHealthMap] = useState<Record<string, ProviderHealthStatus>>({});
   const [linkStatus, setLinkStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    try {
-      window.localStorage.setItem(ROUTING_STORAGE_KEY, JSON.stringify(routingTable));
-    } catch {
-      // Ignore storage quota restrictions
-    }
-  }, [routingTable]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -138,18 +129,22 @@ export function ModelProvidersPanel() {
     }
   }, [localConfig, routingTable]);
 
-  // Reflect configured cloud/bridge entries in availability until an explicit ping tests them
-  const effectiveAvailability = useMemo<Record<string, boolean>>(() => {
-    const next: Record<string, boolean> = { ...availability };
-    const hasGeminiKey = providers.some(
-      (p) => p.kind === 'gemini' && p.enabled && p.apiKey.trim().length > 0,
-    );
-    if (hasGeminiKey && next['gemini-cloud'] === undefined) {
-      next['gemini-cloud'] = true;
-    }
-    next['offline-mock'] = true;
-    return next;
-  }, [availability, providers]);
+  // Reflect configured cloud/local entries in availability until an explicit ping tests them
+  const effectiveAvailability = useMemo<Record<string, boolean>>(
+    () => deriveProfileAvailability(providers, providerAvailability),
+    [providerAvailability, providers],
+  );
+
+  const ledgerByTask = useMemo(() => aggregateLedgerByTask(costLedgerEntries), [costLedgerEntries]);
+  const totalSpentUsd = useMemo(
+    () =>
+      roundUsd(
+        costLedgerEntries
+          .filter((e) => e.status === 'completed')
+          .reduce((sum, e) => sum + e.actualUsd, 0),
+      ),
+    [costLedgerEntries],
+  );
 
   if (!modelSettingsOpen) {
     return null;
@@ -165,7 +160,7 @@ export function ModelProvidersPanel() {
       });
       setLinkStatus(res.backupPath ? `${res.message} (Backup: ${res.backupPath})` : res.message);
       if (res.ok) {
-        setAvailability((prev) => ({ ...prev, 'antigravity-acp': true }));
+        setProviderAvailability({ ...providerAvailability, 'antigravity-acp': true });
       }
     } catch (err) {
       setLinkStatus(err instanceof Error ? err.message : 'Failed to link Google Antigravity MCP.');
@@ -196,14 +191,15 @@ export function ModelProvidersPanel() {
         const status = await probeModelProviderHealth(prof, {
           fetchImpl: fetchFn,
           timeoutMs: 2500,
-          antigravityDetected: detectRes.detected || Boolean(availability['antigravity-acp']),
+          antigravityDetected:
+            detectRes.detected || Boolean(providerAvailability['antigravity-acp']),
           secrets: matchingVault?.apiKey ? [matchingVault.apiKey] : [],
         });
         nextHealth[prof.id] = status;
         nextAvail[prof.id] = status.ok;
       }
 
-      setAvailability(nextAvail);
+      setProviderAvailability(nextAvail);
       setHealthMap(nextHealth);
     } finally {
       setBusy(false);
@@ -211,13 +207,16 @@ export function ModelProvidersPanel() {
   };
 
   const updatePrimaryRoute = (task: ModelTaskKind, primaryId: string) => {
-    setRoutingTable((prev) => ({
-      ...prev,
-      [task]: {
-        ...prev[task],
-        primaryId,
+    setRoutingTable(
+      {
+        ...routingTable,
+        [task]: {
+          ...routingTable[task],
+          primaryId,
+        },
       },
-    }));
+      true,
+    );
   };
 
   return (
@@ -417,6 +416,97 @@ export function ModelProvidersPanel() {
                 );
               })}
             </div>
+          </div>
+
+          {/* 3.5 Cost & Latency Ledger + Budget Cap (M73) */}
+          <div
+            data-testid="cost-ledger-panel"
+            className="space-y-3 rounded-lg border border-[#2A2A2E] bg-[#121216] p-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <DollarSign className="h-4 w-4 text-amber-400" />
+                <div>
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-200">
+                    Project Cost &amp; Latency Ledger + Budget Cap
+                  </h3>
+                  <p className="text-[11px] text-zinc-400">
+                    Tracks estimated/actual spend and latency per routed task; halts new batches
+                    before exceeding the cap.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <span
+                  data-testid="cost-ledger-total"
+                  className="rounded border border-amber-500/35 bg-amber-500/10 px-2.5 py-1 font-mono text-xs font-semibold text-amber-200"
+                >
+                  Total: ${totalSpentUsd.toFixed(3)}
+                  {budgetCapUsd !== null ? ` / $${budgetCapUsd.toFixed(2)}` : ''}
+                </span>
+                <button
+                  type="button"
+                  data-testid="cost-ledger-reset-btn"
+                  onClick={() => clearCostLedger()}
+                  className="inline-flex items-center gap-1 rounded border border-[#2E2E35] bg-[#1B1B20] px-2.5 py-1 text-[11px] text-zinc-300 hover:border-zinc-500 hover:text-white"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  Reset Ledger
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="flex items-center gap-2 text-xs text-zinc-300">
+                <span className="font-medium text-zinc-400">Budget Cap ($ USD):</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  data-testid="budget-cap-input"
+                  value={budgetCapUsd === null ? '' : String(budgetCapUsd)}
+                  onChange={(e) => {
+                    const raw = e.target.value.trim();
+                    if (!raw) {
+                      setBudgetCapUsd(null);
+                    } else {
+                      const num = Number(raw);
+                      if (Number.isFinite(num) && num >= 0) {
+                        setBudgetCapUsd(num);
+                      }
+                    }
+                  }}
+                  placeholder="Unlimited (e.g. 2.00)"
+                  className="w-40 rounded border border-[#2E2E35] bg-[#18181E] px-2.5 py-1 font-mono text-xs text-zinc-100"
+                />
+              </label>
+              <span className="text-[11px] text-zinc-400">
+                {costLedgerEntries.length} recorded event(s)
+              </span>
+            </div>
+
+            {budgetBanner && (
+              <div className="flex items-center gap-2 rounded border border-amber-500/45 bg-amber-950/35 px-3 py-2 text-xs text-amber-200">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                <span>{budgetBanner}</span>
+              </div>
+            )}
+
+            {ledgerByTask.length > 0 && (
+              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                {ledgerByTask.map((row) => (
+                  <div
+                    key={row.task}
+                    className="flex items-center justify-between rounded border border-[#24242B] bg-[#18181E] px-2.5 py-1.5 text-[11px]"
+                  >
+                    <span className="font-mono text-zinc-200">{row.task}</span>
+                    <span className="font-mono text-zinc-400">
+                      {row.callCount}× · ${row.totalUsd.toFixed(3)} · {row.avgLatencyMs}ms avg
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* 4. Local Godot 4 & Portable Settings (M41B) */}

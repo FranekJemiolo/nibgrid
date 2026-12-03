@@ -13,7 +13,8 @@ import { compilePrompt, type PromptSheetLayout } from '../../domain/promptCompil
 import type { AdherenceLevel, ArtBible, ProviderConfig, SpriteNode } from '../../domain/schemas';
 import { selectStatefulInteractionChain } from '../../providers/antigravityBridgeProvider';
 import type { BridgeCritiqueResponse } from '../../providers/bridgeContract';
-import { resolveProviderAdapter } from '../../providers/registry';
+import { AUTO_ROUTE_PROVIDER_ID, getProviderForTask } from '../../providers/taskRouter';
+import { useAppStore } from '../../store/useAppStore';
 
 interface GenerationInspectorProps {
   artBible: ArtBible;
@@ -80,8 +81,16 @@ export function GenerationInspector({
   onToggleAutoPolish,
   polishSummary,
 }: GenerationInspectorProps) {
-  const activeConfig = providers.find((p) => p.id === selectedProviderId) ?? providers[0];
-  const adapter = activeConfig ? resolveProviderAdapter(activeConfig) : null;
+  const routingTable = useAppStore((s) => s.routingTable);
+  const providerAvailability = useAppStore((s) => s.providerAvailability);
+  const resolvedTask = getProviderForTask('sprite-inpaint', {
+    providers,
+    routingTable,
+    availability: providerAvailability,
+    overrideProviderId: selectedProviderId,
+  });
+  const activeConfig = resolvedTask.config;
+  const adapter = resolvedTask.adapter;
   const compiled = compilePrompt(artBible, { adherence, promptDelta, sheetLayout: sheetMode });
   const bridgeDecision =
     activeConfig?.kind === 'antigravity-bridge'
@@ -129,10 +138,13 @@ export function GenerationInspector({
         <span className="font-medium text-slate-300">Provider</span>
         <select
           data-testid="provider-select"
-          value={activeConfig?.id ?? ''}
+          value={selectedProviderId || activeConfig.id}
           onChange={(e) => onSelectProvider(e.target.value)}
           className="w-full rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-indigo-500 focus:outline-none"
         >
+          <option value={AUTO_ROUTE_PROVIDER_ID}>
+            Auto (ModelRouter → {activeConfig.displayName})
+          </option>
           {providers.map((provider) => (
             <option key={provider.id} value={provider.id}>
               {provider.displayName} ({provider.modelId})

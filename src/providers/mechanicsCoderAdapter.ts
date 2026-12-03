@@ -4,6 +4,20 @@ import {
   assembleGodotMechanicsFiles,
 } from '../export/godotMechanicsExporter';
 import { stripGdScriptFences, validateGdScript } from '../export/gdscriptGenerator';
+import type { ProviderConfig } from '../domain/schemas';
+import type { TaskRoutingTable } from '../../packages/model-router/src/routerCore';
+import { getProviderForTask } from './taskRouter';
+
+export function getRoutedMechanicsProvider(
+  opts: {
+    readonly providers?: readonly ProviderConfig[];
+    readonly routingTable?: TaskRoutingTable;
+    readonly availability?: Readonly<Record<string, boolean>>;
+    readonly overrideProviderId?: string;
+  } = {},
+) {
+  return getProviderForTask('mechanics-coder', opts);
+}
 
 export interface MechanicsCompileCheckResult {
   readonly ok: boolean;

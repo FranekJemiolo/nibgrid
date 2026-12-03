@@ -270,10 +270,13 @@ export function PixelMicroEditorToolbar({
             <>
               <select
                 data-testid="inpaint-provider-select"
-                value={selectedProvider?.id ?? ''}
+                value={
+                  inpaintProviderId === 'auto-route' ? 'auto-route' : (selectedProvider?.id ?? '')
+                }
                 onChange={(e) => onChangeInpaintProviderId(e.target.value)}
                 className="max-w-36 rounded border border-[var(--border-hairline)] bg-[var(--bg-well)] px-2 py-1 text-[11px] text-slate-200"
               >
+                <option value="auto-route">Auto-Route (Routing Table)</option>
                 {inpaintProviders.map((provider) => (
                   <option key={provider.id} value={provider.id}>
                     {provider.displayName}

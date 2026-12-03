@@ -64,6 +64,8 @@ export function App() {
     outgoingShareRecipe,
     isLoading,
     errorMessage,
+    lastRoutingNotice,
+    budgetBanner,
     initialize,
     navigate,
     setVaultOpen,
@@ -75,6 +77,8 @@ export function App() {
     setInlineCommandTarget,
     closeShareModal,
     clearError,
+    setLastRoutingNotice,
+    setBudgetBanner,
   } = useAppStore();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const { mode: uxMode, setMode: setUxMode } = useUxModeStore();
@@ -438,6 +442,38 @@ export function App() {
         <div className="mx-auto mt-4 flex w-full max-w-6xl items-center justify-between rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-xs text-rose-200">
           <span>{errorMessage}</span>
           <button type="button" onClick={clearError} className="underline hover:text-white">
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {lastRoutingNotice && (
+        <div
+          data-testid="routing-fallback-notice"
+          className="mx-auto mt-3 flex w-full max-w-6xl items-center justify-between rounded-lg border border-sky-500/35 bg-sky-500/10 px-4 py-2 text-xs text-sky-200"
+        >
+          <span>{lastRoutingNotice}</span>
+          <button
+            type="button"
+            onClick={() => setLastRoutingNotice(null)}
+            className="underline hover:text-white"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {budgetBanner && (
+        <div
+          data-testid="budget-cap-banner"
+          className="mx-auto mt-3 flex w-full max-w-6xl items-center justify-between rounded-lg border border-amber-500/45 bg-amber-500/15 px-4 py-2 text-xs text-amber-200"
+        >
+          <span>{budgetBanner}</span>
+          <button
+            type="button"
+            onClick={() => setBudgetBanner(null)}
+            className="underline hover:text-white"
+          >
             Dismiss
           </button>
         </div>

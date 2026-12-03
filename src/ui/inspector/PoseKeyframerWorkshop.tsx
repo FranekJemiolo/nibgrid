@@ -58,6 +58,7 @@ import {
   generatePoseSpriteCycle,
   regenerateSinglePoseFrame,
 } from '../../providers/poseAnimationAdapter';
+import { AUTO_ROUTE_PROVIDER_ID, getProviderForTask } from '../../providers/taskRouter';
 import { useAppStore } from '../../store/useAppStore';
 import {
   createMonotonicRequestGuard,
@@ -194,10 +195,24 @@ export function PoseKeyframerWorkshop({
   const [viewOpenPoseGuide, setViewOpenPoseGuide] = useState(false);
   const [lockPalette, setLockPalette] = useState(true);
 
+  const {
+    routingTable,
+    providerAvailability,
+    selectedProviderId: storeSelectedProviderId,
+    setLastRoutingNotice,
+    checkAndReserveBudget,
+    recordCostLedgerEntry,
+  } = useAppStore();
   const [selectedProviderId, setSelectedProviderId] = useState<string>(() => {
+    if (storeSelectedProviderId === AUTO_ROUTE_PROVIDER_ID) return AUTO_ROUTE_PROVIDER_ID;
     const preferred = providers.find((p) => p.enabled && p.kind === 'gemini') ?? providers[0];
     return preferred?.id ?? '';
   });
+  useEffect(() => {
+    if (storeSelectedProviderId === AUTO_ROUTE_PROVIDER_ID) {
+      setSelectedProviderId(AUTO_ROUTE_PROVIDER_ID);
+    }
+  }, [storeSelectedProviderId]);
   const [selectedEntityId, setSelectedEntityId] = useState<string>(() => entities[0]?.id ?? '');
 
   const [generatedFrames, setGeneratedFrames] = useState<readonly RgbaBuffer[]>([]);
@@ -218,10 +233,17 @@ export function PoseKeyframerWorkshop({
   const abortRef = useRef<AbortController | null>(null);
   const guardRef = useRef(createMonotonicRequestGuard());
 
-  const activeProvider = useMemo(
-    () => providers.find((p) => p.id === selectedProviderId) ?? providers[0],
-    [providers, selectedProviderId],
+  const resolvedPoseTask = useMemo(
+    () =>
+      getProviderForTask('sprite-inpaint', {
+        providers,
+        routingTable,
+        availability: providerAvailability,
+        overrideProviderId: selectedProviderId,
+      }),
+    [providers, routingTable, providerAvailability, selectedProviderId],
   );
+  const activeProvider = resolvedPoseTask.config;
   const costEstimate = useMemo(
     () => estimatePoseCycleCost(activeProvider?.kind ?? 'mock', poseClip.frames.length),
     [activeProvider?.kind, poseClip.frames.length],
@@ -514,7 +536,20 @@ export function PoseKeyframerWorkshop({
   };
 
   const handleGenerateCycle = async () => {
-    if (!activeProvider) return;
+    const resolvedTask = getProviderForTask('sprite-inpaint', {
+      providers,
+      routingTable,
+      availability: providerAvailability,
+      overrideProviderId: selectedProviderId,
+    });
+    const provider = resolvedTask.config;
+    setLastRoutingNotice(resolvedTask.fallbackNotice);
+    const est = estimatePoseCycleCost(provider.kind, poseClip.frames.length);
+    if (!checkAndReserveBudget(est.estimatedUsd, 'sprite-inpaint')) {
+      setErrorMsg(useAppStore.getState().budgetBanner ?? 'Project budget cap reached.');
+      return;
+    }
+
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -522,19 +557,24 @@ export function PoseKeyframerWorkshop({
     setGenerating(true);
     setErrorMsg(null);
     setStatusNotice(null);
+    const startedAt = performance.now();
 
     try {
-      const res = await generatePoseSpriteCycle(
-        sprite,
-        poseClip,
-        project.artBible,
-        activeProvider,
-        {
-          lockPalette,
-          signal: controller.signal,
-          sliceInWorker: sliceAndAlignPoseStripInWorker,
-        },
-      );
+      const res = await generatePoseSpriteCycle(sprite, poseClip, project.artBible, provider, {
+        lockPalette,
+        signal: controller.signal,
+        sliceInWorker: sliceAndAlignPoseStripInWorker,
+      });
+      recordCostLedgerEntry({
+        projectId: project.id,
+        task: 'sprite-inpaint',
+        providerId: provider.id,
+        modelId: provider.modelId,
+        estimatedUsd: est.estimatedUsd,
+        actualUsd: provider.kind === 'mock' ? 0 : est.estimatedUsd,
+        latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),
+        status: 'completed',
+      });
       if (!guardRef.current.isCurrent(token)) return;
       await persistGeneratedFrames(poseClip, res.frames, res.generatedStrip);
       if (!guardRef.current.isCurrent(token)) return;
@@ -543,6 +583,16 @@ export function PoseKeyframerWorkshop({
         `Generated ${res.frames.length} aligned ${poseClip.frameWidthPx}×${poseClip.frameHeightPx} frames via ${res.providerLabel}.`,
       );
     } catch (err) {
+      recordCostLedgerEntry({
+        projectId: project.id,
+        task: 'sprite-inpaint',
+        providerId: provider.id,
+        modelId: provider.modelId,
+        estimatedUsd: est.estimatedUsd,
+        actualUsd: 0,
+        latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),
+        status: 'failed',
+      });
       if (err instanceof DOMException && err.name === 'AbortError') {
         setStatusNotice('Pose generation cancelled.');
       } else {
@@ -556,9 +606,23 @@ export function PoseKeyframerWorkshop({
   };
 
   const handleRerollFrame = async (idx: number) => {
-    if (!activeProvider) return;
+    const resolvedTask = getProviderForTask('sprite-inpaint', {
+      providers,
+      routingTable,
+      availability: providerAvailability,
+      overrideProviderId: selectedProviderId,
+    });
+    const provider = resolvedTask.config;
+    setLastRoutingNotice(resolvedTask.fallbackNotice);
+    const est = estimatePoseCycleCost(provider.kind, 1);
+    if (!checkAndReserveBudget(est.estimatedUsd, 'sprite-inpaint')) {
+      setErrorMsg(useAppStore.getState().budgetBanner ?? 'Project budget cap reached.');
+      return;
+    }
+
     setRerollingIdx(idx);
     setErrorMsg(null);
+    const startedAt = performance.now();
     try {
       const prevFrame = generatedFrames[Math.max(0, idx - 1)] ?? sprite;
       const frame = await regenerateSinglePoseFrame(
@@ -568,9 +632,19 @@ export function PoseKeyframerWorkshop({
         poseClip.frameWidthPx,
         poseClip.frameHeightPx,
         project.artBible,
-        activeProvider,
+        provider,
         { lockPalette },
       );
+      recordCostLedgerEntry({
+        projectId: project.id,
+        task: 'sprite-inpaint',
+        providerId: provider.id,
+        modelId: provider.modelId,
+        estimatedUsd: est.estimatedUsd,
+        actualUsd: provider.kind === 'mock' ? 0 : est.estimatedUsd,
+        latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),
+        status: 'completed',
+      });
       const nextFrames = poseClip.frames.map((_, fi) =>
         fi === idx ? frame : (generatedFrames[fi] ?? sprite),
       );
@@ -579,6 +653,16 @@ export function PoseKeyframerWorkshop({
       setGeneratedFrames(nextFrames);
       setStatusNotice(`Re-rolled Frame ${idx + 1} cleanly.`);
     } catch (err) {
+      recordCostLedgerEntry({
+        projectId: project.id,
+        task: 'sprite-inpaint',
+        providerId: provider.id,
+        modelId: provider.modelId,
+        estimatedUsd: est.estimatedUsd,
+        actualUsd: 0,
+        latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),
+        status: 'failed',
+      });
       setErrorMsg(err instanceof Error ? err.message : 'Frame re-roll failed.');
     } finally {
       setRerollingIdx(null);
@@ -865,10 +949,15 @@ export function PoseKeyframerWorkshop({
             <span className="text-[11px] font-medium text-slate-300">Conditioning Provider</span>
             <select
               data-testid="pose-provider-select"
-              value={activeProvider?.id ?? ''}
+              value={
+                selectedProviderId === AUTO_ROUTE_PROVIDER_ID
+                  ? AUTO_ROUTE_PROVIDER_ID
+                  : (activeProvider?.id ?? '')
+              }
               onChange={(e) => setSelectedProviderId(e.target.value)}
               className="w-full rounded border border-[var(--border-hairline)] bg-[var(--bg-well)] px-2 py-1.5 text-xs text-slate-100 focus:border-[#F5B82E] focus:outline-none"
             >
+              <option value={AUTO_ROUTE_PROVIDER_ID}>Auto-Route (Task Routing Table)</option>
               {providers.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.displayName}

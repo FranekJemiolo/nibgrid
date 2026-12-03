@@ -3,8 +3,9 @@ import { Check, Loader2, Sparkles, X } from 'lucide-react';
 import { resolveAtMentions, type AgentProjectIndex } from '../../agent/contextResolver';
 import { commitStagedTurn, rejectStagedTurn } from '../../agent/stagingTransactions';
 import { executeStagedToolCall, type StagedAssetChange } from '../../agent/studioToolRegistry';
-import { createDefaultMockProviderConfig, db } from '../../db/database';
+import { db } from '../../db/database';
 import { planAgentTurn } from '../../providers/assetAgentAdapter';
+import { getProviderForTask } from '../../providers/taskRouter';
 import { useAppStore } from '../../store/useAppStore';
 import { BlobImage } from '../components/BlobImage';
 import { BeforeAfterWipe } from '../primitives/BeforeAfterWipe';
@@ -18,6 +19,9 @@ export function InlineCanvasCommand() {
     rooms,
     providers,
     selectedProviderId,
+    routingTable,
+    providerAvailability,
+    setLastRoutingNotice,
     inlineCommandTarget,
     workspaceRulesText,
     setInlineCommandTarget,
@@ -45,10 +49,17 @@ export function InlineCanvasCommand() {
     }
   }, [inlineCommandTarget]);
 
-  const activeProvider = useMemo(
-    () => providers.find((p) => p.id === selectedProviderId) ?? createDefaultMockProviderConfig(),
-    [providers, selectedProviderId],
+  const resolvedTask = useMemo(
+    () =>
+      getProviderForTask('planning-composer', {
+        providers,
+        routingTable,
+        availability: providerAvailability,
+        overrideProviderId: selectedProviderId,
+      }),
+    [providers, routingTable, providerAvailability, selectedProviderId],
   );
+  const activeProvider = resolvedTask.config;
 
   const dismissInline = async () => {
     if (staged) {
@@ -89,6 +100,7 @@ export function InlineCanvasCommand() {
       };
       const fullPrompt = `@${inlineCommandTarget.slug} ${prompt.trim()}`;
       const resolved = resolveAtMentions(fullPrompt, index);
+      setLastRoutingNotice(resolvedTask.fallbackNotice);
       const plan = await planAgentTurn(
         fullPrompt,
         resolved,

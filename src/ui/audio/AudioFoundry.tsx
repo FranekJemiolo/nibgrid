@@ -22,10 +22,10 @@ import {
 } from '../../audio/googlePresets';
 import {
   estimateGoogleAudioCost,
-  findGeminiAudioCredential,
   invokeGoogleAudioRoute,
   type LyriaReferenceImage,
 } from '../../audio/googleAudioProvider';
+import { getProviderForTask } from '../../providers/taskRouter';
 import { invokeHumToSoundRoute, type HumToSoundRoute } from '../../audio/humToSoundProvider';
 import {
   ingestWavSketchBytes,
@@ -63,6 +63,11 @@ export function AudioFoundry() {
     spriteNodes,
     audioAssets,
     providers,
+    routingTable,
+    providerAvailability,
+    setLastRoutingNotice,
+    checkAndReserveBudget,
+    recordCostLedgerEntry,
     setVaultOpen,
     saveAudioAssetRecord,
     deleteAudioAssetRecord,
@@ -420,7 +425,21 @@ export function AudioFoundry() {
       return;
     }
 
-    const cred = findGeminiAudioCredential(providers);
+    const audioTask = route === 'lyria-clip' || route === 'lyria-full' ? 'music-composer' : 'audio';
+    const resolvedTask = getProviderForTask(audioTask, {
+      providers,
+      routingTable,
+      availability: providerAvailability,
+    });
+    setLastRoutingNotice(resolvedTask.fallbackNotice);
+    const cred =
+      resolvedTask.config.kind === 'gemini' && resolvedTask.config.apiKey.trim()
+        ? {
+            providerId: resolvedTask.config.id,
+            apiKey: resolvedTask.config.apiKey.trim(),
+            baseUrl: resolvedTask.config.endpointUrl,
+          }
+        : null;
     if (!cred) {
       setErrorMessage(
         'No enabled Gemini API key found in Provider Vault. Add your key or switch to Local Synth ($0.00).',
@@ -429,10 +448,17 @@ export function AudioFoundry() {
       return;
     }
 
+    const audioEst = estimateGoogleAudioCost(route, modelId);
+    if (!checkAndReserveBudget(audioEst.estimatedUsd, audioTask)) {
+      setErrorMessage(useAppStore.getState().budgetBanner ?? 'Project budget cap reached.');
+      return;
+    }
+
     abortControllerRef.current?.abort();
     const controller = new AbortController();
     abortControllerRef.current = controller;
     setIsGeneratingRemote(true);
+    const startedAt = performance.now();
 
     try {
       const { spritePngBase64, lyriaRefs } = await loadReferenceAttachments();
@@ -451,6 +477,16 @@ export function AudioFoundry() {
         seed: synthParams.seed,
         signal: controller.signal,
       });
+      recordCostLedgerEntry({
+        projectId: activeProject?.id ?? 'global',
+        task: audioTask,
+        providerId: cred.providerId,
+        modelId: res.modelId,
+        estimatedUsd: audioEst.estimatedUsd,
+        actualUsd: audioEst.estimatedUsd,
+        latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),
+        status: 'completed',
+      });
 
       if (res.kind === 'synth-params') {
         setSourcePcm(null);
@@ -465,6 +501,16 @@ export function AudioFoundry() {
         setStatusNotice(`Decoded ${res.mimeType} audio clip from Google (${res.modelId}).`);
       }
     } catch (err: unknown) {
+      recordCostLedgerEntry({
+        projectId: activeProject?.id ?? 'global',
+        task: audioTask,
+        providerId: cred.providerId,
+        modelId,
+        estimatedUsd: audioEst.estimatedUsd,
+        actualUsd: 0,
+        latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),
+        status: 'failed',
+      });
       setErrorMessage(err instanceof Error ? err.message : 'Google Audio generation failed.');
     } finally {
       setIsGeneratingRemote(false);
@@ -605,7 +651,21 @@ export function AudioFoundry() {
       return;
     }
 
-    const cred = findGeminiAudioCredential(providers);
+    const humTask = humRoute === 'hum-to-lyria' ? 'music-composer' : 'audio';
+    const resolvedTask = getProviderForTask(humTask, {
+      providers,
+      routingTable,
+      availability: providerAvailability,
+    });
+    setLastRoutingNotice(resolvedTask.fallbackNotice);
+    const cred =
+      resolvedTask.config.kind === 'gemini' && resolvedTask.config.apiKey.trim()
+        ? {
+            providerId: resolvedTask.config.id,
+            apiKey: resolvedTask.config.apiKey.trim(),
+            baseUrl: resolvedTask.config.endpointUrl,
+          }
+        : null;
     if (!cred) {
       setErrorMessage(
         'No enabled Gemini API key found in Provider Vault. Add your key or use Local Contour ($0.00).',
@@ -614,10 +674,23 @@ export function AudioFoundry() {
       return;
     }
 
+    const mappedHumRoute: GoogleAudioRoute =
+      humRoute === 'hum-to-lyria'
+        ? 'lyria-clip'
+        : humRoute === 'hum-to-tts'
+          ? 'gemini-tts'
+          : 'gemini-to-synth';
+    const humEst = estimateGoogleAudioCost(mappedHumRoute);
+    if (!checkAndReserveBudget(humEst.estimatedUsd, humTask)) {
+      setErrorMessage(useAppStore.getState().budgetBanner ?? 'Project budget cap reached.');
+      return;
+    }
+
     abortControllerRef.current?.abort();
     const controller = new AbortController();
     abortControllerRef.current = controller;
     setIsGeneratingRemote(true);
+    const startedAt = performance.now();
 
     try {
       const res = await invokeHumToSoundRoute({
@@ -632,6 +705,16 @@ export function AudioFoundry() {
         humWavBytes: sketchResult.wavBytes,
         melodySummary: sketchResult.melody,
         signal: controller.signal,
+      });
+      recordCostLedgerEntry({
+        projectId: activeProject?.id ?? 'global',
+        task: humTask,
+        providerId: cred.providerId,
+        modelId: res.modelId,
+        estimatedUsd: humEst.estimatedUsd,
+        actualUsd: humEst.estimatedUsd,
+        latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),
+        status: 'completed',
       });
 
       setHumModelId(res.modelId);
@@ -655,6 +738,16 @@ export function AudioFoundry() {
         setStatusNotice(`Decoded ${res.mimeType} clip via Google (${res.modelId}).`);
       }
     } catch (err: unknown) {
+      recordCostLedgerEntry({
+        projectId: activeProject?.id ?? 'global',
+        task: humTask,
+        providerId: cred.providerId,
+        modelId: humModelId || mappedHumRoute,
+        estimatedUsd: humEst.estimatedUsd,
+        actualUsd: 0,
+        latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),
+        status: 'failed',
+      });
       setErrorMessage(err instanceof Error ? err.message : 'Hum-to-Sound route failed.');
     } finally {
       setIsGeneratingRemote(false);
@@ -757,7 +850,12 @@ export function AudioFoundry() {
     const { mappedGoogleRoute, effectivePresetId, effectiveModelId, activeAudioSketch } =
       resolveEffectivePersistenceMeta();
     const slug = toAssetSlug(clipName || effectivePresetId || 'audio-sfx');
-    const cred = findGeminiAudioCredential(providers);
+    const resolvedRecipeTask = getProviderForTask('audio', {
+      providers,
+      routingTable,
+      availability: providerAvailability,
+    });
+    const secretCandidates = providers.map((p) => p.apiKey).filter(Boolean);
     const recipe = buildAudioRecipe({
       slug,
       assetName: clipName.trim() || effectivePresetId,
@@ -770,7 +868,7 @@ export function AudioFoundry() {
       ...(activeAudioSketch ? { audioSketch: activeAudioSketch } : {}),
       postProcess,
       variations: workerResult.variations,
-      secretsToRedact: [cred?.apiKey],
+      secretsToRedact: [resolvedRecipeTask.config.apiKey, ...secretCandidates],
     });
     return { slug, recipe, variations: workerResult.variations };
   };

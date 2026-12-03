@@ -13,7 +13,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { createDefaultMockProviderConfig, db, repository } from '../../db/database';
+import { db, repository } from '../../db/database';
 import { CANONICAL_GENRES, GENRE_LABELS } from '../../domain/genre';
 import {
   createSliceJobRecord,
@@ -27,6 +27,7 @@ import {
   type SliceExecutionTier,
   type SliceGenre,
 } from '../../processing/verticalSliceSchema';
+import { getProviderForTask } from '../../providers/taskRouter';
 import {
   buildMockVerticalSliceBlueprint,
   collectVerticalSliceGodotSyncFiles,
@@ -107,6 +108,9 @@ export function VerticalSliceWizard() {
     sliceJobs,
     providers,
     selectedProviderId,
+    routingTable,
+    providerAvailability,
+    setLastRoutingNotice,
     autopilotOpen,
     setAutopilotOpen,
     createProject,
@@ -178,12 +182,18 @@ export function VerticalSliceWizard() {
     [previewBlueprint, tier],
   );
 
-  const selectedProvider = useMemo(() => {
-    if (tier === 'instant-draft') {
-      return createDefaultMockProviderConfig();
-    }
-    return providers.find((p) => p.id === selectedProviderId) ?? createDefaultMockProviderConfig();
-  }, [providers, selectedProviderId, tier]);
+  const resolvedWizardTask = useMemo(
+    () =>
+      getProviderForTask('planning-composer', {
+        providers,
+        routingTable,
+        availability: providerAvailability,
+        overrideProviderId: selectedProviderId,
+        forceMock: tier === 'instant-draft',
+      }),
+    [providers, routingTable, providerAvailability, selectedProviderId, tier],
+  );
+  const selectedProvider = resolvedWizardTask.config;
 
   if (!autopilotOpen) {
     return null;
@@ -211,12 +221,22 @@ export function VerticalSliceWizard() {
     setSyncMessage(null);
 
     try {
+      const startResolved = getProviderForTask('planning-composer', {
+        providers,
+        routingTable,
+        availability: providerAvailability,
+        overrideProviderId: selectedProviderId,
+        forceMock: startJob.tier === 'instant-draft',
+      });
+      setLastRoutingNotice(startResolved.fallbackNotice);
       const executor = createSliceNodeExecutor({
         database: db,
         projectId: startJob.projectId,
         tier: startJob.tier,
-        providerConfig:
-          startJob.tier === 'instant-draft' ? createDefaultMockProviderConfig() : selectedProvider,
+        providerConfig: startResolved.config,
+        routingTable,
+        availability: providerAvailability,
+        overrideProviderId: selectedProviderId,
       });
 
       const finalJob = await runSliceDag(startJob, executor, {
@@ -248,12 +268,11 @@ export function VerticalSliceWizard() {
     setWizardError(null);
     setSyncMessage(null);
     try {
-      const plannerProvider =
-        tier === 'instant-draft' ? createDefaultMockProviderConfig() : selectedProvider;
+      setLastRoutingNotice(resolvedWizardTask.fallbackNotice);
       const drafted = await draftVerticalSliceBlueprint({
         prompt,
         genre,
-        providerConfig: plannerProvider,
+        providerConfig: selectedProvider,
       });
 
       const targetProject =

@@ -46,6 +46,7 @@ import { decodePngBytesToRgba, rgbaToPngBlob } from '../../processing/png';
 import { computeArtBibleHash } from '../../processing/projectAudit';
 import type { RgbaBuffer } from '../../processing/types';
 import { redactSecrets } from '../../providers/errors';
+import { AUTO_ROUTE_PROVIDER_ID, getProviderForTask } from '../../providers/taskRouter';
 import {
   PARALLAX_BIOME_PRESETS,
   estimateParallaxGenerationCost,
@@ -53,6 +54,7 @@ import {
   regenerateParallaxBand,
   type GeneratedParallaxBandArtifact,
 } from '../../providers/parallaxGenerator';
+import { useAppStore } from '../../store/useAppStore';
 import {
   createMonotonicRequestGuard,
   processParallaxLayerInWorker,
@@ -179,10 +181,25 @@ export function ParallaxWorkshop({
   const [copied, setCopied] = useState(false);
 
   // AI Matched-Stack controls
+  const {
+    routingTable,
+    providerAvailability,
+    selectedProviderId: storeSelectedProviderId,
+    setLastRoutingNotice,
+    checkAndReserveBudget,
+    recordCostLedgerEntry,
+  } = useAppStore();
   const [aiExpanded, setAiExpanded] = useState(true);
   const [selectedProviderId, setSelectedProviderId] = useState<string>(() =>
-    pickDefaultProviderId(providers),
+    storeSelectedProviderId === AUTO_ROUTE_PROVIDER_ID
+      ? AUTO_ROUTE_PROVIDER_ID
+      : pickDefaultProviderId(providers),
   );
+  useEffect(() => {
+    if (storeSelectedProviderId === AUTO_ROUTE_PROVIDER_ID) {
+      setSelectedProviderId(AUTO_ROUTE_PROVIDER_ID);
+    }
+  }, [storeSelectedProviderId]);
   const [themePrompt, setThemePrompt] = useState<string>(
     () => parallaxConfig.blueprint?.themePrompt ?? PARALLAX_BIOME_PRESETS[0]!.themePrompt,
   );
@@ -241,16 +258,21 @@ export function ParallaxWorkshop({
     [providers],
   );
 
-  const activeProvider = useMemo(
+  const resolvedParallaxTask = useMemo(
     () =>
-      selectableProviders.find((p) => p.id === selectedProviderId) ??
-      selectableProviders.find((p) => p.id === OFFLINE_MOCK_PROVIDER_ID) ??
-      selectableProviders[0],
-    [selectableProviders, selectedProviderId],
+      getProviderForTask('sprite-inpaint', {
+        providers,
+        routingTable,
+        availability: providerAvailability,
+        overrideProviderId: selectedProviderId,
+      }),
+    [providers, routingTable, providerAvailability, selectedProviderId],
   );
+  const activeProvider = resolvedParallaxTask.config;
 
   // Keep selected provider valid if Vault providers update
   useEffect(() => {
+    if (selectedProviderId === AUTO_ROUTE_PROVIDER_ID) return;
     if (!selectableProviders.some((p) => p.id === selectedProviderId)) {
       setSelectedProviderId(pickDefaultProviderId(selectableProviders));
     }
@@ -569,7 +591,20 @@ export function ParallaxWorkshop({
   };
 
   const handleGenerateMatchedStack = async () => {
-    if (!activeProvider) return;
+    const resolvedTask = getProviderForTask('sprite-inpaint', {
+      providers,
+      routingTable,
+      availability: providerAvailability,
+      overrideProviderId: selectedProviderId,
+    });
+    const provider = resolvedTask.config;
+    setLastRoutingNotice(resolvedTask.fallbackNotice);
+    const est = estimateParallaxGenerationCost(provider.kind, bandCount, includeMasterKeyframe);
+    if (!checkAndReserveBudget(est.estimatedUsd, 'sprite-inpaint')) {
+      setAiError(useAppStore.getState().budgetBanner ?? 'Project budget cap reached.');
+      return;
+    }
+
     aiAbortRef.current?.abort();
     const controller = new AbortController();
     aiAbortRef.current = controller;
@@ -578,13 +613,14 @@ export function ParallaxWorkshop({
     setAiError(null);
     setSaveNotice(null);
     setAiStatus('Planning parallax blueprint...');
+    const startedAt = performance.now();
 
     const streamedConfigs: ParallaxLayerConfig[] = [];
     let activeBlueprint: ParallaxSceneBlueprint | undefined;
 
     try {
       const result = await generateMatchedParallaxStack({
-        providerConfig: activeProvider,
+        providerConfig: provider,
         artBible: project.artBible,
         themePrompt: themePrompt.trim() || PARALLAX_BIOME_PRESETS[0]!.themePrompt,
         bandCount,
@@ -627,6 +663,16 @@ export function ParallaxWorkshop({
           });
         },
       });
+      recordCostLedgerEntry({
+        projectId: project.id,
+        task: 'sprite-inpaint',
+        providerId: provider.id,
+        modelId: provider.modelId,
+        estimatedUsd: est.estimatedUsd,
+        actualUsd: provider.kind === 'mock' ? 0 : est.estimatedUsd,
+        latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),
+        status: 'completed',
+      });
 
       if (result.masterKeyframePngBytes) {
         masterKeyframeBytesRef.current = result.masterKeyframePngBytes;
@@ -638,11 +684,21 @@ export function ParallaxWorkshop({
 
       setAiStatus(`Generated ${result.bands.length} matched bands.`);
     } catch (error) {
+      recordCostLedgerEntry({
+        projectId: project.id,
+        task: 'sprite-inpaint',
+        providerId: provider.id,
+        modelId: provider.modelId,
+        estimatedUsd: est.estimatedUsd,
+        actualUsd: 0,
+        latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),
+        status: 'failed',
+      });
       if (error instanceof DOMException && error.name === 'AbortError') {
         setAiStatus('Generation aborted.');
       } else {
         const rawMsg = error instanceof Error ? error.message : 'Parallax generation failed.';
-        const secret = activeProvider.apiKey ? [activeProvider.apiKey] : [];
+        const secret = provider.apiKey ? [provider.apiKey] : [];
         setAiError(redactSecrets(rawMsg, secret));
         setAiStatus(null);
       }
@@ -655,7 +711,20 @@ export function ParallaxWorkshop({
   };
 
   const handleRegenerateBand = async (index: number) => {
-    if (!activeProvider) return;
+    const resolvedTask = getProviderForTask('sprite-inpaint', {
+      providers,
+      routingTable,
+      availability: providerAvailability,
+      overrideProviderId: selectedProviderId,
+    });
+    const provider = resolvedTask.config;
+    setLastRoutingNotice(resolvedTask.fallbackNotice);
+    const est = estimateParallaxGenerationCost(provider.kind, 1, false);
+    if (!checkAndReserveBudget(est.estimatedUsd, 'sprite-inpaint')) {
+      setAiError(useAppStore.getState().budgetBanner ?? 'Project budget cap reached.');
+      return;
+    }
+
     const layer = parallaxConfig.layers[index];
     if (!layer) return;
 
@@ -667,6 +736,7 @@ export function ParallaxWorkshop({
     setAiError(null);
     setSaveNotice(null);
     setAiStatus(`Regenerating ${layer.name}...`);
+    const startedAt = performance.now();
 
     const blueprint: ParallaxSceneBlueprint = parallaxConfig.blueprint ?? {
       sceneTitle: project.name,
@@ -705,7 +775,7 @@ export function ParallaxWorkshop({
 
     try {
       const artifact = await regenerateParallaxBand({
-        providerConfig: activeProvider,
+        providerConfig: provider,
         blueprint,
         band: bandSpec,
         artBible: project.artBible,
@@ -714,6 +784,16 @@ export function ParallaxWorkshop({
         masterKeyframePngBytes: masterKeyframeBytesRef.current ?? undefined,
         variationSeed: (Date.now() & 0xffffff) + index * 31,
         signal: controller.signal,
+      });
+      recordCostLedgerEntry({
+        projectId: project.id,
+        task: 'sprite-inpaint',
+        providerId: provider.id,
+        modelId: provider.modelId,
+        estimatedUsd: est.estimatedUsd,
+        actualUsd: provider.kind === 'mock' ? 0 : est.estimatedUsd,
+        latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),
+        status: 'completed',
       });
 
       setLayerRawBuffer(layer.id, artifact.rawBuffer, true);
@@ -725,11 +805,21 @@ export function ParallaxWorkshop({
       });
       setAiStatus(`Regenerated ${layer.name}.`);
     } catch (error) {
+      recordCostLedgerEntry({
+        projectId: project.id,
+        task: 'sprite-inpaint',
+        providerId: provider.id,
+        modelId: provider.modelId,
+        estimatedUsd: est.estimatedUsd,
+        actualUsd: 0,
+        latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),
+        status: 'failed',
+      });
       if (error instanceof DOMException && error.name === 'AbortError') {
         setAiStatus('Band regeneration cancelled.');
       } else {
         const rawMsg = error instanceof Error ? error.message : 'Band regeneration failed.';
-        const secret = activeProvider.apiKey ? [activeProvider.apiKey] : [];
+        const secret = provider.apiKey ? [provider.apiKey] : [];
         setAiError(redactSecrets(rawMsg, secret));
         setAiStatus(null);
       }
@@ -1278,10 +1368,15 @@ export function ParallaxWorkshop({
                 <span className="text-[11px] text-[var(--text-muted)]">Provider</span>
                 <select
                   data-testid="parallax-provider-select"
-                  value={activeProvider?.id ?? OFFLINE_MOCK_PROVIDER_ID}
+                  value={
+                    selectedProviderId === AUTO_ROUTE_PROVIDER_ID
+                      ? AUTO_ROUTE_PROVIDER_ID
+                      : (activeProvider?.id ?? OFFLINE_MOCK_PROVIDER_ID)
+                  }
                   onChange={(e) => setSelectedProviderId(e.target.value)}
                   className="w-full rounded border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-2 py-1.5 text-xs text-slate-100"
                 >
+                  <option value={AUTO_ROUTE_PROVIDER_ID}>Auto-Route (Task Routing Table)</option>
                   {selectableProviders.map((prov) => (
                     <option key={prov.id} value={prov.id}>
                       {prov.displayName} ({prov.kind})

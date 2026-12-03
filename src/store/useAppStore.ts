@@ -1,5 +1,18 @@
 import { create } from 'zustand';
+import type { ModelTaskKind, TaskRoutingTable } from '../../packages/model-router/src/routerCore';
 import { OFFLINE_MOCK_PROVIDER_ID, repository, type ProjectSummary } from '../db/database';
+import {
+  CostLedgerEntrySchema,
+  formatBudgetCapBanner,
+  roundUsd,
+  wouldExceedBudget,
+  type CostLedgerEntry,
+} from '../providers/costLedger';
+import {
+  AUTO_ROUTE_PROVIDER_ID,
+  loadPersistedRoutingTable,
+  savePersistedRoutingTable,
+} from '../providers/taskRouter';
 import type { EntityDefinition, GodotSyncTargetRecord } from '../domain/entitySchema';
 import type {
   AdherenceLevel,
@@ -262,6 +275,12 @@ interface AppState {
   workspaceRulesText: string;
   providers: ProviderConfig[];
   selectedProviderId: string;
+  routingTable: TaskRoutingTable;
+  providerAvailability: Record<string, boolean>;
+  lastRoutingNotice: string | null;
+  budgetCapUsd: number | null;
+  costLedgerEntries: CostLedgerEntry[];
+  budgetBanner: string | null;
   vaultEncryptionEnabled: boolean;
   vaultUnlocked: boolean;
   studioAdherence: AdherenceLevel;
@@ -302,6 +321,18 @@ interface AppState {
   lockVault: () => Promise<void>;
   disableVaultEncryption: (passphrase: string) => Promise<void>;
   setSelectedProviderId: (id: string) => void;
+  setRoutingTable: (table: TaskRoutingTable, activateAutoRoute?: boolean) => void;
+  setProviderAvailability: (availability: Record<string, boolean>) => void;
+  setLastRoutingNotice: (notice: string | null) => void;
+  setBudgetCapUsd: (capUsd: number | null) => void;
+  setBudgetBanner: (banner: string | null) => void;
+  recordCostLedgerEntry: (
+    entry: Omit<CostLedgerEntry, 'id' | 'createdAt' | 'projectId'> & {
+      readonly projectId?: string;
+    },
+  ) => void;
+  clearCostLedger: () => void;
+  checkAndReserveBudget: (estimatedUsd: number, task?: ModelTaskKind) => boolean;
   setStudioAdherence: (adherence: AdherenceLevel) => void;
   setStudioVariantCount: (count: 1 | 2) => void;
 
@@ -367,6 +398,20 @@ function enqueueProjectWrite<T>(fn: () => Promise<T>): Promise<T> {
   return next;
 }
 
+const BUDGET_CAP_STORAGE_KEY = 'nibgrid.budgetCapUsd.v1';
+
+function loadPersistedBudgetCap(): number | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(BUDGET_CAP_STORAGE_KEY);
+    if (!raw) return null;
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  } catch {
+    return null;
+  }
+}
+
 export const useAppStore = create<AppState>((set, get) => ({
   route: typeof window !== 'undefined' ? parseHashRoute(window.location.hash) : { screen: 'hub' },
   projects: [],
@@ -394,6 +439,12 @@ export const useAppStore = create<AppState>((set, get) => ({
   workspaceRulesText: '',
   providers: [],
   selectedProviderId: OFFLINE_MOCK_PROVIDER_ID,
+  routingTable: loadPersistedRoutingTable(),
+  providerAvailability: {},
+  lastRoutingNotice: null,
+  budgetCapUsd: loadPersistedBudgetCap(),
+  costLedgerEntries: [],
+  budgetBanner: null,
   vaultEncryptionEnabled: false,
   vaultUnlocked: false,
   studioAdherence: 'balanced',
@@ -935,6 +986,74 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   setSelectedProviderId: (id) => set({ selectedProviderId: id }),
+  setRoutingTable: (routingTable, activateAutoRoute = true) => {
+    savePersistedRoutingTable(routingTable);
+    set({
+      routingTable,
+      ...(activateAutoRoute ? { selectedProviderId: AUTO_ROUTE_PROVIDER_ID } : {}),
+    });
+  },
+  setProviderAvailability: (providerAvailability) => set({ providerAvailability }),
+  setLastRoutingNotice: (lastRoutingNotice) => set({ lastRoutingNotice }),
+  setBudgetCapUsd: (capUsd) => {
+    const normalized =
+      capUsd !== null && Number.isFinite(capUsd) && capUsd >= 0 ? roundUsd(capUsd) : null;
+    if (typeof window !== 'undefined') {
+      try {
+        if (normalized === null) {
+          window.localStorage.removeItem(BUDGET_CAP_STORAGE_KEY);
+        } else {
+          window.localStorage.setItem(BUDGET_CAP_STORAGE_KEY, String(normalized));
+        }
+      } catch {
+        // Ignore storage restrictions
+      }
+    }
+    set({ budgetCapUsd: normalized, budgetBanner: null });
+  },
+  setBudgetBanner: (budgetBanner) => set({ budgetBanner }),
+  recordCostLedgerEntry: (entry) => {
+    const parsed = CostLedgerEntrySchema.parse({
+      ...entry,
+      id: globalThis.crypto.randomUUID(),
+      projectId: entry.projectId ?? get().activeProject?.id ?? 'global',
+      createdAt: new Date().toISOString(),
+    });
+    set((state) => ({
+      costLedgerEntries: [...state.costLedgerEntries, parsed],
+    }));
+  },
+  clearCostLedger: () => set({ costLedgerEntries: [], budgetBanner: null }),
+  checkAndReserveBudget: (estimatedUsd, task = 'sprite-inpaint') => {
+    const { budgetCapUsd, costLedgerEntries, activeProject } = get();
+    const spent = roundUsd(
+      costLedgerEntries
+        .filter((e) => e.status === 'completed')
+        .reduce((sum, e) => sum + e.actualUsd, 0),
+    );
+    if (wouldExceedBudget(spent, estimatedUsd, budgetCapUsd)) {
+      const cap = budgetCapUsd ?? spent;
+      const banner = formatBudgetCapBanner(spent, estimatedUsd, cap);
+      const halted = CostLedgerEntrySchema.parse({
+        id: globalThis.crypto.randomUUID(),
+        projectId: activeProject?.id ?? 'global',
+        task,
+        providerId: 'budget-guard',
+        modelId: 'budget-cap',
+        estimatedUsd,
+        actualUsd: 0,
+        latencyMs: 0,
+        status: 'halted-budget',
+        createdAt: new Date().toISOString(),
+      });
+      set((state) => ({
+        budgetBanner: banner,
+        costLedgerEntries: [...state.costLedgerEntries, halted],
+      }));
+      return false;
+    }
+    return true;
+  },
   setStudioAdherence: (studioAdherence) => set({ studioAdherence }),
   setStudioVariantCount: (studioVariantCount) => set({ studioVariantCount }),
 

@@ -45,6 +45,7 @@ import {
   type StoredRoomRecord,
 } from '../../processing/roomLayoutCore';
 import { redactSecrets } from '../../providers/errors';
+import { AUTO_ROUTE_PROVIDER_ID, getProviderForTask } from '../../providers/taskRouter';
 import {
   ROOM_STARTER_PRESETS,
   estimateRoomPrototyperCost,
@@ -121,6 +122,12 @@ export function RoomPrototyperWorkshop({
     saveRoomRecord,
     deleteRoomRecord,
     refreshSyncTarget,
+    routingTable,
+    providerAvailability,
+    selectedProviderId: storeSelectedProviderId,
+    setLastRoutingNotice,
+    checkAndReserveBudget,
+    recordCostLedgerEntry,
   } = useAppStore();
 
   const entitySlugs = useMemo(
@@ -166,8 +173,15 @@ export function RoomPrototyperWorkshop({
   );
 
   const [selectedProviderId, setSelectedProviderId] = useState<string>(() =>
-    pickDefaultRoomProviderId(providers),
+    storeSelectedProviderId === AUTO_ROUTE_PROVIDER_ID
+      ? AUTO_ROUTE_PROVIDER_ID
+      : pickDefaultRoomProviderId(providers),
   );
+  useEffect(() => {
+    if (storeSelectedProviderId === AUTO_ROUTE_PROVIDER_ID) {
+      setSelectedProviderId(AUTO_ROUTE_PROVIDER_ID);
+    }
+  }, [storeSelectedProviderId]);
   const [tool, setTool] = useState<RoomToolMode>('solid');
   const [entityBrushSlug, setEntityBrushSlug] = useState<string>(
     () => entitySlugs[0] ?? 'goblin_scout',
@@ -212,13 +226,17 @@ export function RoomPrototyperWorkshop({
     setParallaxNodeId(match.parallaxNodeId);
   }, [rooms, activeRoomId]);
 
-  const activeProvider = useMemo(
+  const resolvedRoomTask = useMemo(
     () =>
-      providers.find((p) => p.id === selectedProviderId) ??
-      providers.find((p) => p.id === OFFLINE_MOCK_PROVIDER_ID) ??
-      providers[0],
-    [providers, selectedProviderId],
+      getProviderForTask('level-architect', {
+        providers,
+        routingTable,
+        availability: providerAvailability,
+        overrideProviderId: selectedProviderId,
+      }),
+    [providers, routingTable, providerAvailability, selectedProviderId],
   );
+  const activeProvider = resolvedRoomTask.config;
 
   const costEstimate = useMemo(
     () => estimateRoomPrototyperCost(activeProvider?.kind ?? 'mock'),
@@ -524,10 +542,24 @@ export function RoomPrototyperWorkshop({
   };
 
   const handleGenerateRoom = async () => {
-    if (!activeProvider) return;
+    const resolvedTask = getProviderForTask('level-architect', {
+      providers,
+      routingTable,
+      availability: providerAvailability,
+      overrideProviderId: selectedProviderId,
+    });
+    const provider = resolvedTask.config;
+    setLastRoutingNotice(resolvedTask.fallbackNotice);
+    const est = estimateRoomPrototyperCost(provider.kind);
+    if (!checkAndReserveBudget(est.usd, 'level-architect')) {
+      setErrorMessage(useAppStore.getState().budgetBanner ?? 'Project budget cap reached.');
+      return;
+    }
+
     setIsGenerating(true);
     setErrorMessage(null);
     setStatusNotice(null);
+    const startedAt = performance.now();
     try {
       const res = await generateRoomBlueprint({
         prompt: blueprint.prompt,
@@ -536,7 +568,17 @@ export function RoomPrototyperWorkshop({
         tileSizePx: blueprint.tileSizePx,
         artBible: project.artBible,
         availableEntitySlugs: entitySlugs,
-        providerConfig: activeProvider,
+        providerConfig: provider,
+      });
+      recordCostLedgerEntry({
+        projectId: project.id,
+        task: 'level-architect',
+        providerId: provider.id,
+        modelId: provider.modelId,
+        estimatedUsd: est.usd,
+        actualUsd: res.usedMock ? 0 : est.usd,
+        latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),
+        status: 'completed',
       });
       hasDirtyLocalEditsRef.current = true;
       setBlueprint(res.blueprint);
@@ -546,6 +588,16 @@ export function RoomPrototyperWorkshop({
           : `Generated ${res.blueprint.cols}×${res.blueprint.rows} AI room layout.`,
       );
     } catch (err) {
+      recordCostLedgerEntry({
+        projectId: project.id,
+        task: 'level-architect',
+        providerId: provider.id,
+        modelId: provider.modelId,
+        estimatedUsd: est.usd,
+        actualUsd: 0,
+        latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),
+        status: 'failed',
+      });
       const secrets = providers.map((p) => p.apiKey);
       const msg = err instanceof Error ? err.message : 'Room generation failed.';
       setErrorMessage(redactSecrets(msg, secrets));
@@ -843,10 +895,15 @@ export function RoomPrototyperWorkshop({
             <span className="text-[11px] text-slate-400">Provider</span>
             <select
               data-testid="room-provider-select"
-              value={activeProvider?.id ?? OFFLINE_MOCK_PROVIDER_ID}
+              value={
+                selectedProviderId === AUTO_ROUTE_PROVIDER_ID
+                  ? AUTO_ROUTE_PROVIDER_ID
+                  : (activeProvider?.id ?? OFFLINE_MOCK_PROVIDER_ID)
+              }
               onChange={(e) => setSelectedProviderId(e.target.value)}
               className="rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-100"
             >
+              <option value={AUTO_ROUTE_PROVIDER_ID}>Auto-Route (Task Routing Table)</option>
               {providers.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.displayName}

@@ -25,8 +25,9 @@ import {
 } from '../../agent/stagingTransactions';
 import { executeStagedToolCall, type StagedAssetChange } from '../../agent/studioToolRegistry';
 import { AudioPlaybackEngine } from '../../audio/playbackEngine';
-import { createDefaultMockProviderConfig, db, repository } from '../../db/database';
+import { db, repository } from '../../db/database';
 import { planAgentTurn, type AgentTurnPlan } from '../../providers/assetAgentAdapter';
+import { AUTO_ROUTE_PROVIDER_ID, getProviderForTask } from '../../providers/taskRouter';
 import { useAppStore } from '../../store/useAppStore';
 import { BlobImage } from '../components/BlobImage';
 import { BeforeAfterWipe } from '../primitives/BeforeAfterWipe';
@@ -41,6 +42,11 @@ export function AssetComposerRail() {
     agentCheckpoints,
     providers,
     selectedProviderId,
+    routingTable,
+    providerAvailability,
+    setLastRoutingNotice,
+    checkAndReserveBudget,
+    recordCostLedgerEntry,
     composerOpen,
     workspaceRulesText,
     setComposerOpen,
@@ -106,9 +112,17 @@ export function AssetComposerRail() {
       .slice(0, 8);
   }, [mentionCatalog, activeAtQuery]);
 
-  const activeProvider = useMemo(() => {
-    return providers.find((p) => p.id === providerId) ?? createDefaultMockProviderConfig();
-  }, [providers, providerId]);
+  const resolvedComposerTask = useMemo(
+    () =>
+      getProviderForTask('planning-composer', {
+        providers,
+        routingTable,
+        availability: providerAvailability,
+        overrideProviderId: providerId,
+      }),
+    [providers, routingTable, providerAvailability, providerId],
+  );
+  const activeProvider = resolvedComposerTask.config;
 
   if (!composerOpen) {
     return null;
@@ -161,9 +175,26 @@ export function AssetComposerRail() {
 
       const resolved = resolveAtMentions(prompt, projectIndex);
       const fallbackSlug = entities[0]?.slug ?? spriteNodes[0]?.id;
+      setLastRoutingNotice(resolvedComposerTask.fallbackNotice);
+      const planStart = performance.now();
       const plan = await planAgentTurn(prompt, resolved, activeProject.artBible, activeProvider, {
         customRules: workspaceRulesText,
         fallbackTargetSlug: fallbackSlug,
+      });
+      const planLatencyMs = Math.max(0, Math.round(performance.now() - planStart));
+      if (!checkAndReserveBudget(plan.estimatedUsd)) {
+        setErrorNotice(useAppStore.getState().budgetBanner ?? 'Project budget cap reached.');
+        return;
+      }
+      recordCostLedgerEntry({
+        projectId: activeProject.id,
+        task: 'planning-composer',
+        providerId: activeProvider.id,
+        modelId: activeProvider.modelId,
+        estimatedUsd: plan.estimatedUsd,
+        actualUsd: plan.estimatedUsd,
+        latencyMs: planLatencyMs,
+        status: 'completed',
       });
 
       if (plan.estimatedUsd > 0) {
@@ -312,6 +343,9 @@ export function AssetComposerRail() {
                 onChange={(e) => setProviderId(e.target.value)}
                 className="min-w-0 flex-1 rounded border border-[#2E2E35] bg-[#1B1B20] px-2 py-1 text-[11px] text-zinc-200"
               >
+                <option value={AUTO_ROUTE_PROVIDER_ID}>
+                  Auto (ModelRouter → {activeProvider.displayName})
+                </option>
                 {providers.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.kind === 'mock' ? 'Offline Mock Agent ($0.00)' : p.displayName}

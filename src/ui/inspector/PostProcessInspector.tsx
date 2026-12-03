@@ -102,7 +102,8 @@ import { decodePngBytesToRgba, encodeRgbaToPngBytes, rgbaToPngBlob } from '../..
 import { computeArtBibleHash } from '../../processing/projectAudit';
 import { buildAlphaClippedMesh, type SpriteMesh } from '../../processing/spriteMesh';
 import type { RgbaBuffer } from '../../processing/types';
-import { runRegionInpaint } from '../../providers/inpaintAdapter';
+import { estimateInpaintCost, runRegionInpaint } from '../../providers/inpaintAdapter';
+import { AUTO_ROUTE_PROVIDER_ID, getProviderForTask } from '../../providers/taskRouter';
 import { useAppStore, type InspectorTab } from '../../store/useAppStore';
 import { buildPuppetStripArtifacts } from '../../webgl/puppetRenderer';
 import {
@@ -244,6 +245,12 @@ export function PostProcessInspector({
     activeProject,
     spriteNodes,
     providers,
+    routingTable,
+    providerAvailability,
+    selectedProviderId: storeSelectedProviderId,
+    setLastRoutingNotice,
+    checkAndReserveBudget,
+    recordCostLedgerEntry,
     refreshSpriteNodes,
     navigate,
     lightingBakerOpen,
@@ -349,7 +356,14 @@ export function PostProcessInspector({
   const maskOverlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [hoverTexel, setHoverTexel] = useState<{ x: number; y: number } | null>(null);
   const [inpaintPrompt, setInpaintPrompt] = useState('');
-  const [inpaintProviderId, setInpaintProviderId] = useState<string>('offline-mock');
+  const [inpaintProviderId, setInpaintProviderId] = useState<string>(() =>
+    storeSelectedProviderId === AUTO_ROUTE_PROVIDER_ID ? AUTO_ROUTE_PROVIDER_ID : 'offline-mock',
+  );
+  useEffect(() => {
+    if (storeSelectedProviderId === AUTO_ROUTE_PROVIDER_ID) {
+      setInpaintProviderId(AUTO_ROUTE_PROVIDER_ID);
+    }
+  }, [storeSelectedProviderId]);
   const [inpaintSnapPalette, setInpaintSnapPalette] = useState(true);
   const [inpaintBusy, setInpaintBusy] = useState(false);
   const [inpaintStatus, setInpaintStatus] = useState<string | null>(null);
@@ -1054,6 +1068,7 @@ export function PostProcessInspector({
   }, [providers]);
 
   useEffect(() => {
+    if (inpaintProviderId === AUTO_ROUTE_PROVIDER_ID) return;
     if (inpaintProviders.length === 0) return;
     if (inpaintProviders.some((p) => p.id === inpaintProviderId)) return;
     const liveCandidate =
@@ -1073,16 +1088,24 @@ export function PostProcessInspector({
     const maskedCount = countMaskedPixels(mask);
     if (maskedCount === 0) return;
 
-    const provider =
-      inpaintProviders.find((p) => p.id === inpaintProviderId) ?? inpaintProviders[0];
-    if (!provider) {
-      setInpaintError('No inpaint provider configured.');
+    const resolvedTask = getProviderForTask('sprite-inpaint', {
+      providers: inpaintProviders,
+      routingTable,
+      availability: providerAvailability,
+      overrideProviderId: inpaintProviderId,
+    });
+    const provider = resolvedTask.config;
+    setLastRoutingNotice(resolvedTask.fallbackNotice);
+    const est = estimateInpaintCost(provider.kind);
+    if (!checkAndReserveBudget(est.estimatedUsd, 'sprite-inpaint')) {
+      setInpaintError(useAppStore.getState().budgetBanner ?? 'Project budget cap reached.');
       return;
     }
 
     setInpaintBusy(true);
     setInpaintError(null);
     setInpaintStatus(null);
+    const startedAt = performance.now();
 
     try {
       const goldenReferencePngs = await Promise.all(
@@ -1110,6 +1133,16 @@ export function PostProcessInspector({
           ),
         },
       );
+      recordCostLedgerEntry({
+        projectId: activeProject.id,
+        task: 'sprite-inpaint',
+        providerId: provider.id,
+        modelId: provider.modelId,
+        estimatedUsd: est.estimatedUsd,
+        actualUsd: provider.kind === 'mock' ? 0 : est.estimatedUsd,
+        latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),
+        status: 'completed',
+      });
 
       pixelUndoStackRef.current.pushBeforeEdit(buf.data);
       syncUndoState();
@@ -1133,6 +1166,16 @@ export function PostProcessInspector({
       });
       setInpaintStatus(`Inpainted ${res.maskedPixels} px via ${res.providerLabel}`);
     } catch (err) {
+      recordCostLedgerEntry({
+        projectId: activeProject.id,
+        task: 'sprite-inpaint',
+        providerId: provider.id,
+        modelId: provider.modelId,
+        estimatedUsd: est.estimatedUsd,
+        actualUsd: 0,
+        latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),
+        status: 'failed',
+      });
       setInpaintError(err instanceof Error ? err.message : 'Region inpaint failed.');
     } finally {
       setInpaintBusy(false);
@@ -1140,13 +1183,18 @@ export function PostProcessInspector({
   }, [
     activeProject,
     applyAndCommitProcessedBuffer,
+    checkAndReserveBudget,
     ensureInpaintMaskSized,
     getWorkingProcessedBuffer,
     inpaintPrompt,
     inpaintProviderId,
     inpaintProviders,
     inpaintSnapPalette,
+    providerAvailability,
+    recordCostLedgerEntry,
     redrawMaskOverlay,
+    routingTable,
+    setLastRoutingNotice,
     syncUndoState,
     targetNode,
   ]);
