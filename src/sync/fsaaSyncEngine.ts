@@ -2,6 +2,11 @@ import { zipSync } from 'fflate';
 import { NibgridRepository, db, type NibgridDatabase } from '../db/database';
 import { buildPlaceholderSubstitutionFiles, deriveAssetManifest } from '../domain/assetManifest';
 import {
+  resolveAudioAssetRelativePath,
+  resolveSfxSignalResPaths,
+  validateManifestSfxBindings,
+} from '../domain/audioGameplay';
+import {
   normalizeResSubpath,
   sanitizeEntitySlug,
   type EntityDefinition,
@@ -997,14 +1002,39 @@ export async function collectProjectGodotSyncFiles(
     }
   }
 
+  const manifest = deriveAssetManifest(gameDesignSpec ?? null, worldGraph ?? null, {
+    entities,
+    spriteNodes,
+    audioAssets,
+    rooms: effectiveRooms,
+    narrativeBundle,
+  });
+
+  // Export project-level SFX & adaptive music stems to `res://audio/*.wav`
+  for (const audio of audioAssets) {
+    if (audio.name.trim().toLowerCase().startsWith('placeholder_')) {
+      continue;
+    }
+    const rel = resolveAudioAssetRelativePath(audio, manifest);
+    if (!rel) continue;
+    const blobRec = await repo.getBlob(audio.wavBlobId);
+    if (!blobRec) continue;
+    const wavBytes = await readBlobBytes(blobRec.bytes);
+    deduped.set(rel, { relativePath: rel, content: wavBytes });
+  }
+
+  const sfxBindings = resolveSfxSignalResPaths(
+    audioAssets,
+    manifest,
+    project.manifestSfxDispositions,
+  );
+  const sfxValidation = validateManifestSfxBindings(
+    manifest,
+    audioAssets,
+    project.manifestSfxDispositions,
+  );
+
   if (options?.substituteMissingPlaceholders) {
-    const manifest = deriveAssetManifest(gameDesignSpec ?? null, worldGraph ?? null, {
-      entities,
-      spriteNodes,
-      audioAssets,
-      rooms: effectiveRooms,
-      narrativeBundle,
-    });
     const placeholderFiles = buildPlaceholderSubstitutionFiles(manifest, project.artBible.palette);
     for (const file of placeholderFiles) {
       deduped.set(file.relativePath, file);
@@ -1026,6 +1056,19 @@ export async function collectProjectGodotSyncFiles(
       resolvedEntityAssets[slug] = resolveEntityGameKitAssets(slug, ent.resSubpath, currentFiles);
     }
 
+    deduped.set('audio/sfx_bindings.json', {
+      relativePath: 'audio/sfx_bindings.json',
+      content: `${JSON.stringify(
+        {
+          ok: sfxValidation.ok,
+          bindings: sfxBindings,
+          unboundIssues: sfxValidation.unboundIssues,
+        },
+        null,
+        2,
+      )}\n`,
+    });
+
     const gameKitFiles = assembleGodotGameKitFiles({
       projectName: project.name,
       templateId: options.gameKitTemplate,
@@ -1036,6 +1079,7 @@ export async function collectProjectGodotSyncFiles(
       rooms: effectiveRooms,
       resolvedEntityAssets,
       managedFiles: currentFiles.map((f) => f.relativePath),
+      sfxBindings,
       ...(firstRoomPath && deduped.has(firstRoomPath)
         ? { levelResPath: `res://${firstRoomPath}` }
         : {}),
@@ -1071,22 +1115,45 @@ export async function collectAndValidateProjectGodotSyncFiles(
   options?: {
     readonly gameKitTemplate?: GameKitTemplateId;
     readonly substituteMissingPlaceholders?: boolean;
+    readonly enforceSfxBindings?: boolean;
   },
 ): Promise<{
   readonly files: readonly VirtualSyncFile[];
   readonly validation: GodotGraphValidationReport;
 }> {
+  const repo = new NibgridRepository(database);
+  const effectiveRooms = rooms ?? (await repo.listRooms(project.id));
+  const [worldGraph, narrativeBundle, gameDesignSpec] = await Promise.all([
+    repo.getWorldGraph(project.id),
+    repo.getNarrativeBundle(project.id),
+    repo.getGameDesignSpec(project.id),
+  ]);
+  const manifest = deriveAssetManifest(gameDesignSpec ?? null, worldGraph ?? null, {
+    entities,
+    spriteNodes,
+    audioAssets,
+    rooms: effectiveRooms,
+    narrativeBundle,
+  });
+  const manifestSfxValidation = validateManifestSfxBindings(
+    manifest,
+    audioAssets,
+    project.manifestSfxDispositions,
+  );
   const files = await collectProjectGodotSyncFiles(
     database,
     project,
     entities,
     spriteNodes,
     audioAssets,
-    rooms,
+    effectiveRooms,
     options,
   );
   return {
     files,
-    validation: validateGodotSceneGraph(files),
+    validation: validateGodotSceneGraph(files, {
+      manifestSfxValidation,
+      enforceSfxBindings: options?.enforceSfxBindings,
+    }),
   };
 }

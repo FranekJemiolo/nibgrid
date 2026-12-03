@@ -91,10 +91,10 @@ jobs:
           /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64 --headless --path /tmp/crimson-whisker-godot --import --quit
           /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64 --headless --path /tmp/crimson-whisker-godot --quit --check-only
 
-      - name: Run Automated Godot 4 Bot Playtest (M69 / M79 / M81 / M82 / M83)
+      - name: Run Automated Godot 4 Bot Playtest (M69 / M79 / M81 / M82 / M83 / M87)
         run: |
           /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64 --headless --path /tmp/crimson-whisker-godot --script res://addons/nibgrid_autotest/run_bot.gd
-          node -e "const fs = require('fs'); const r = JSON.parse(fs.readFileSync('/tmp/crimson-whisker-godot/playtest_report.json', 'utf8')); console.log(JSON.stringify(r, null, 2)); if (!r.ok || r.scriptsVerified < 10 || r.roomsChecked < 1 || r.rooms_completed !== r.rooms_total || r.rooms_total < 3 || !Array.isArray(r.audio_events) || r.audio_events.length < 1 || !r.saveLoadVerified || !r.playerAnimationsVerified || r.playerAnimationCount < 7 || !r.componentSelfTests || r.componentSelfTests.passed !== 12 || r.componentSelfTests.total !== 12 || typeof r.jumpApexDeltaPx !== 'number' || r.jumpApexDeltaPx > 2.0) process.exit(1);"
+          node -e "const fs = require('fs'); const r = JSON.parse(fs.readFileSync('/tmp/crimson-whisker-godot/playtest_report.json', 'utf8')); console.log(JSON.stringify(r, null, 2)); const ev = Array.isArray(r.audio_events) ? r.audio_events : []; const mt = Array.isArray(r.music_transitions) ? r.music_transitions : []; const ei = mt.indexOf('explore'); const ci = mt.indexOf('combat'); const bi = mt.indexOf('boss'); const hasAudio = ev.includes('jump') && ev.includes('hit') && ev.includes('pickup'); const hasMusicOrder = ei !== -1 && ci > ei && bi > ci; if (!r.ok || r.scriptsVerified < 10 || r.roomsChecked < 1 || r.rooms_completed !== r.rooms_total || r.rooms_total < 3 || !hasAudio || !hasMusicOrder || !r.saveLoadVerified || !r.playerAnimationsVerified || r.playerAnimationCount < 7 || !r.componentSelfTests || r.componentSelfTests.passed !== 12 || r.componentSelfTests.total !== 12 || typeof r.jumpApexDeltaPx !== 'number' || r.jumpApexDeltaPx > 2.0) process.exit(1);"
 
       - name: Run Negative Bridge-Removal Playtest Fixture (M82)
         run: |

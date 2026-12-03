@@ -11,7 +11,12 @@ import 'fake-indexeddb/auto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { NibgridDatabase, NibgridRepository } from '../src/db/database.ts';
+import {
+  inferEventSignalForSfxCue,
+  synthesizeManifestSfxWav,
+} from '../src/domain/audioGameplay.ts';
 import { GenreSchema, type GameGenre } from '../src/domain/genre.ts';
+import { AudioAssetSchema, createDefaultAudioPostProcessConfig } from '../src/domain/schemas.ts';
 import { breakBridgeInRoomBlueprint } from '../src/processing/playtestBotPlan.ts';
 import { generateSeededRogueliteRooms } from '../src/processing/rogueliteRoomGenerator.ts';
 import { computePlayerJumpEnvelope } from '../src/processing/sceneReachability.ts';
@@ -152,6 +157,28 @@ try {
     };
   }
 
+  if (withGrapplingHookFlag) {
+    const grappleWav = synthesizeManifestSfxWav('sfx:ability_grapple');
+    const grappleBlob = await repo.storeBlobDeduplicated(grappleWav.wavBytes, 'audio/wav');
+    const grappleAudio = AudioAssetSchema.parse({
+      id: globalThis.crypto.randomUUID(),
+      projectId: project.id,
+      name: 'sfx:ability_grapple',
+      presetId: 'sfx_manifest',
+      route: 'local-synth',
+      modelId: 'offline-mock-local',
+      wavBlobId: grappleBlob.id,
+      variationBlobIds: [],
+      eventSignal: inferEventSignalForSfxCue('sfx:ability_grapple') ?? 'ability',
+      postProcess: createDefaultAudioPostProcessConfig(),
+      lufs: grappleWav.lufs,
+      durationSec: grappleWav.durationSec,
+      createdAt: new Date().toISOString(),
+    });
+    await repo.saveAudioAsset(grappleAudio);
+    audioAssets.push(grappleAudio);
+  }
+
   const { files, validation } = await collectAndValidateProjectGodotSyncFiles(
     db,
     project,
@@ -159,7 +186,7 @@ try {
     spriteNodes,
     audioAssets,
     rooms,
-    { gameKitTemplate: template },
+    { gameKitTemplate: template, enforceSfxBindings: true },
   );
 
   if (!validation.ok) {
@@ -168,6 +195,7 @@ try {
         {
           ok: false,
           brokenReferences: validation.brokenReferences,
+          unboundSfxIssues: validation.unboundSfxIssues,
         },
         null,
         2,

@@ -1,12 +1,15 @@
 import type { ModelTaskKind, TaskRoutingTable } from '../../packages/model-router/src/routerCore';
-import { measurePeakDb, encodeWav16 } from '../audio/pcmPostProcess';
-import { synthesizeProceduralSfx } from '../audio/proceduralSynth';
 import { NibgridRepository, type NibgridDatabase } from '../db/database';
 import {
   deriveAssetManifest,
   type AssetManifest,
   type AssetManifestItem,
 } from '../domain/assetManifest';
+import {
+  inferEventSignalForSfxCue,
+  synthesizeManifestSfxWav,
+  synthesizeMusicStemWav,
+} from '../domain/audioGameplay';
 import {
   EntityDefinitionSchema,
   sanitizeEntitySlug,
@@ -110,39 +113,6 @@ function createManifestSeedSketch(
   return {
     rgba,
     sha256: sha256HexSync(`manifest-sketch:${width}x${height}:${png.byteLength}`),
-  };
-}
-
-function synthesizeMusicStemWav(
-  stemId: 'explore' | 'combat' | 'boss',
-  seedText: string,
-): {
-  readonly wavBytes: Uint8Array;
-  readonly durationSec: number;
-  readonly lufs: number;
-} {
-  const sampleRate = 22050;
-  const durationSec = 0.6;
-  const totalSamples = Math.round(sampleRate * durationSec);
-  const samples = new Float32Array(totalSamples);
-  const baseHz = stemId === 'boss' ? 110 : stemId === 'combat' ? 146.83 : 196;
-  const chordRatios = stemId === 'boss' ? [1, 1.189, 1.498] : [1, 1.25, 1.5];
-  const hashOffset = (deterministicHash(seedText) % 7) * 0.01;
-  for (let i = 0; i < totalSamples; i++) {
-    const t = i / sampleRate;
-    const env = Math.sin(Math.min(1, t / 0.05) * (Math.PI / 2)) * (1 - 0.15 * (t / durationSec));
-    let val = 0;
-    for (const r of chordRatios) {
-      val += Math.sin(2 * Math.PI * (baseHz * r * (1 + hashOffset)) * t) * 0.22;
-    }
-    samples[i] = Math.max(-1, Math.min(1, val * env));
-  }
-  const buf = { sampleRate, channels: 1 as const, samples };
-  const peak = measurePeakDb(buf);
-  return {
-    wavBytes: encodeWav16(buf),
-    durationSec,
-    lufs: Number.isFinite(peak) ? Number((peak - 3).toFixed(2)) : -16,
   };
 }
 
@@ -642,32 +612,9 @@ export async function runAssetManifestBatchFill(opts: {
         });
         await repo.saveSpriteNode(fontNode);
       } else if (item.category === 'sfx') {
-        const pcm = synthesizeProceduralSfx({
-          seed,
-          durationSec: 0.28,
-          sampleRate: 22050,
-          transientGain: 0.55,
-          transientDecayMs: 12,
-          transientFreqHz: 950,
-          bodyGain: 0.6,
-          bodyShape: item.id.includes('hit') ? 'sawtooth' : 'triangle',
-          bodyStartHz: item.id.includes('jump') ? 280 : 520,
-          bodyEndHz: item.id.includes('jump') ? 680 : 140,
-          bodyAttackMs: 4,
-          bodyDecayMs: 180,
-          fmRatio: 1.5,
-          fmDepth: 120,
-          noiseGain: 0.18,
-          noiseDecayMs: 90,
-          filterStartHz: 3400,
-          filterEndHz: 900,
-          filterQ: 1.8,
-          bitDepth: 16,
-          drive: 1.4,
-        });
-        const wavBytes = encodeWav16(pcm);
-        const wavBlob = await repo.storeBlobDeduplicated(wavBytes, 'audio/wav');
-        const peak = measurePeakDb(pcm);
+        const synthesized = synthesizeManifestSfxWav(item.id, seed);
+        const wavBlob = await repo.storeBlobDeduplicated(synthesized.wavBytes, 'audio/wav');
+        const autoSignal = inferEventSignalForSfxCue(item.id);
         const audioAsset = AudioAssetSchema.parse({
           id: globalThis.crypto.randomUUID(),
           projectId: opts.project.id,
@@ -677,9 +624,10 @@ export async function runAssetManifestBatchFill(opts: {
           modelId: resolved.config.modelId,
           wavBlobId: wavBlob.id,
           variationBlobIds: [],
+          ...(autoSignal ? { eventSignal: autoSignal } : {}),
           postProcess: createDefaultAudioPostProcessConfig(),
-          lufs: Number.isFinite(peak) ? Number((peak - 3).toFixed(2)) : -14,
-          durationSec: 0.28,
+          lufs: synthesized.lufs,
+          durationSec: synthesized.durationSec,
           createdAt: new Date().toISOString(),
         });
         await repo.saveAudioAsset(audioAsset);

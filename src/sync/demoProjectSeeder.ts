@@ -2,11 +2,19 @@ import { createDefaultGameDataRegistry, GameDataRegistrySchema } from '../data/g
 import { NibgridRepository, type NibgridDatabase } from '../db/database';
 import { getProviderForTask } from '../providers/taskRouter';
 import {
+  AudioAssetSchema,
   SpriteNodeSchema,
+  createDefaultAudioPostProcessConfig,
   createDefaultPostProcessConfig,
   type Project,
   type SpriteNode,
 } from '../domain/schemas';
+import {
+  inferEventSignalForSfxCue,
+  synthesizeManifestSfxWav,
+  synthesizeMusicStemWav,
+} from '../domain/audioGameplay';
+import { sanitizeEntitySlug } from '../domain/entitySchema';
 import { decodePngBytesToRgba, encodeRgbaToPngBytes } from '../processing/png';
 import {
   commitFullAnimationSetToDb,
@@ -291,6 +299,64 @@ export async function seedCrimsonWhiskerDemoProject(
     genre: 'side-platformer',
   });
   await repo.saveGameDesignSpec(gameDesignSpec);
+
+  // Milestone 87: Seed auto-bound gameplay SFX & adaptive music stems
+  const seedSfxCues = [
+    'sfx:jump',
+    'sfx:hit',
+    'sfx:pickup',
+    'sfx:death',
+    'sfx:boss_phase',
+    'sfx:ui_confirm',
+    ...gameDesignSpec.abilities
+      .filter((a) => a.enabled)
+      .map((a) => `sfx:ability_${sanitizeEntitySlug(a.kind || a.id)}`),
+  ];
+  const seenSeedCues = new Set<string>();
+  for (const cueName of seedSfxCues) {
+    if (seenSeedCues.has(cueName)) continue;
+    seenSeedCues.add(cueName);
+    const wav = synthesizeManifestSfxWav(cueName);
+    const wavBlob = await repo.storeBlobDeduplicated(wav.wavBytes, 'audio/wav');
+    const autoSignal = inferEventSignalForSfxCue(cueName);
+    await repo.saveAudioAsset(
+      AudioAssetSchema.parse({
+        id: globalThis.crypto.randomUUID(),
+        projectId: refreshedProject.id,
+        name: cueName,
+        presetId: 'sfx_manifest',
+        route: 'local-synth',
+        modelId: mockProvider.modelId,
+        wavBlobId: wavBlob.id,
+        variationBlobIds: [],
+        ...(autoSignal ? { eventSignal: autoSignal } : {}),
+        postProcess: createDefaultAudioPostProcessConfig(),
+        lufs: wav.lufs,
+        durationSec: wav.durationSec,
+        createdAt: new Date().toISOString(),
+      }),
+    );
+  }
+  for (const stemId of ['explore', 'combat', 'boss'] as const) {
+    const stemWav = synthesizeMusicStemWav(stemId, `music-stem:${stemId}`);
+    const wavBlob = await repo.storeBlobDeduplicated(stemWav.wavBytes, 'audio/wav');
+    await repo.saveAudioAsset(
+      AudioAssetSchema.parse({
+        id: globalThis.crypto.randomUUID(),
+        projectId: refreshedProject.id,
+        name: `music_${stemId}`,
+        presetId: `stem_${stemId}`,
+        route: 'local-synth',
+        modelId: mockProvider.modelId,
+        wavBlobId: wavBlob.id,
+        variationBlobIds: [],
+        postProcess: { ...createDefaultAudioPostProcessConfig(), seamlessLoop: true },
+        lufs: stemWav.lufs,
+        durationSec: stemWav.durationSec,
+        createdAt: new Date().toISOString(),
+      }),
+    );
+  }
 
   // Milestone 67: Enrich seeded Lunar Starbase rooms with multi-layer platforms/mechanisms + verified jump-arc reachability
   const seededRooms = await repo.listRooms(refreshedProject.id);

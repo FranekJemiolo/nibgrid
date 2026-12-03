@@ -1,3 +1,4 @@
+import type { ManifestSfxValidationReport, ManifestUnboundSfxIssue } from '../domain/audioGameplay';
 import { normalizeResSubpath, sanitizeEntitySlug } from '../domain/entitySchema';
 import type { VirtualSyncFile } from './godotPrefabAssembler';
 
@@ -17,6 +18,8 @@ export interface GodotGraphValidationReport {
   readonly checkedReferences: number;
   readonly brokenReferences: readonly GodotBrokenRef[];
   readonly placeholderReferences: readonly GodotPlaceholderRef[];
+  readonly unboundSfxIssues?: readonly ManifestUnboundSfxIssue[];
+  readonly sfxBindingsOk?: boolean;
 }
 
 export interface ResolvedEntityGameKitAssets {
@@ -93,6 +96,10 @@ function extractResReferences(filePath: string, content: string): string[] {
  */
 export function validateGodotSceneGraph(
   files: readonly VirtualSyncFile[],
+  options?: {
+    readonly manifestSfxValidation?: ManifestSfxValidationReport;
+    readonly enforceSfxBindings?: boolean;
+  },
 ): GodotGraphValidationReport {
   const filePathSet = new Set(files.map((f) => normalizeRelPath(f.relativePath)));
   const brokenReferences: GodotBrokenRef[] = [];
@@ -147,12 +154,18 @@ export function validateGodotSceneGraph(
     }
   }
 
+  const unboundSfxIssues = options?.manifestSfxValidation?.unboundIssues ?? [];
+  const sfxBindingsOk = unboundSfxIssues.length === 0;
+  const sfxGatePassed = options?.enforceSfxBindings ? sfxBindingsOk : true;
+
   return {
-    ok: brokenReferences.length === 0 && placeholderReferences.length === 0,
+    ok: brokenReferences.length === 0 && placeholderReferences.length === 0 && sfxGatePassed,
     totalFiles: files.length,
     checkedReferences,
     brokenReferences,
     placeholderReferences,
+    unboundSfxIssues,
+    sfxBindingsOk,
   };
 }
 

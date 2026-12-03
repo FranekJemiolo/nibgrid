@@ -788,6 +788,18 @@ export function ShipToGodotPanel() {
               files
             </span>
           )}
+          {graphReport && (
+            <span
+              data-testid="ship-sfx-binding-status"
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium ${
+                (graphReport.unboundSfxIssues?.length ?? 0) === 0
+                  ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
+                  : 'border-amber-500/40 bg-amber-500/15 text-amber-200'
+              }`}
+            >
+              {graphReport.unboundSfxIssues?.length ?? 0} unbound SFX
+            </span>
+          )}
           <label className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-slate-800 bg-slate-900/70 px-2.5 py-1 text-[11px] text-slate-300">
             <input
               type="checkbox"

@@ -42,7 +42,13 @@ import type {
   ProceduralSfxParams,
 } from '../../audio/types';
 import { repository } from '../../db/database';
-import { createDefaultAudioPostProcessConfig, type AudioAsset } from '../../domain/schemas';
+import { inferEventSignalForSfxCue } from '../../domain/audioGameplay';
+import {
+  SFX_SIGNAL_BINDING_VALUES,
+  createDefaultAudioPostProcessConfig,
+  type AudioAsset,
+  type SfxSignalBinding,
+} from '../../domain/schemas';
 import { buildAudioRecipe, packageAudioZip } from '../../export/audioExport';
 import { supportsFileSystemAccess } from '../../export/fsAccess';
 import { toAssetSlug, triggerBlobDownload } from '../../export/zipPackager';
@@ -59,6 +65,7 @@ const VOCAL_TAG_CHIPS = ['<grunt>', '<chuckle>', '<gasp>', '<sigh>', '<pause>'] 
 
 export function AudioFoundry() {
   const {
+    route: appRoute,
     activeProject,
     spriteNodes,
     audioAssets,
@@ -70,7 +77,9 @@ export function AudioFoundry() {
     recordCostLedgerEntry,
     setVaultOpen,
     saveAudioAssetRecord,
+    updateAudioAssetSignal,
     deleteAudioAssetRecord,
+    setManifestSfxDisposition,
   } = useAppStore();
 
   const initialPreset = useMemo(() => getGoogleAudioPreset('sfx-sprite-impact'), []);
@@ -114,7 +123,16 @@ export function AudioFoundry() {
   const [selectedVarIdx, setSelectedVarIdx] = useState<number>(0);
 
   // Hum-to-Sound (Mic Sketch) state (M15)
-  const [sourceTab, setSourceTab] = useState<'presets' | 'mic-sketch'>('presets');
+  const [sourceTab, setSourceTab] = useState<'presets' | 'mic-sketch'>(() =>
+    appRoute.screen === 'audio' && appRoute.initialSourceTab === 'mic-sketch'
+      ? 'mic-sketch'
+      : 'presets',
+  );
+  const [signalBinding, setSignalBinding] = useState<SfxSignalBinding | ''>(() =>
+    appRoute.screen === 'audio' && appRoute.cueSlug
+      ? (inferEventSignalForSfxCue(appRoute.cueSlug) ?? '')
+      : (inferEventSignalForSfxCue(initialPreset.label) ?? ''),
+  );
   const [sketchResult, setSketchResult] = useState<RecordedSketchResult | null>(null);
   const [humRoute, setHumRoute] = useState<HumToSoundRoute>('local-contour');
   const [humModelId, setHumModelId] = useState<string>('local-contour-follow');
@@ -154,6 +172,21 @@ export function AudioFoundry() {
       playerRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    if (appRoute.screen !== 'audio') return;
+    if (appRoute.initialSourceTab === 'mic-sketch') {
+      setSourceTab('mic-sketch');
+    }
+    if (appRoute.cueSlug) {
+      setClipName(appRoute.cueSlug);
+      setSignalBinding(inferEventSignalForSfxCue(appRoute.cueSlug) ?? '');
+    }
+    if (appRoute.cuePrompt) {
+      setHumPrompt(appRoute.cuePrompt);
+      setPromptText(appRoute.cuePrompt);
+    }
+  }, [appRoute]);
 
   const handleSelectPreset = (presetId: string) => {
     const preset = getGoogleAudioPreset(presetId);
@@ -595,8 +628,11 @@ export function AudioFoundry() {
       setHumRemotePcm(null);
       setSelectedVarIdx(0);
       const baseName = file.name.replace(/\.wav$/i, '').trim();
-      if (baseName) {
+      if (baseName && !clipName.trim().toLowerCase().startsWith('sfx:')) {
         setClipName(baseName);
+        if (!signalBinding) {
+          setSignalBinding(inferEventSignalForSfxCue(baseName) ?? '');
+        }
       }
       setStatusNotice(
         `Loaded ${file.name} (${res.contour.durationSec.toFixed(2)}s, ${res.melody.detectedBpm} BPM, ${res.melody.dominantKey}).`,
@@ -824,15 +860,18 @@ export function AudioFoundry() {
     const { mappedGoogleRoute, effectivePresetId, effectiveModelId, activeAudioSketch } =
       resolveEffectivePersistenceMeta();
     const frames = Math.floor(primary.buffer.samples.length / primary.buffer.channels);
+    const trimmedName = clipName.trim() || 'Untitled Audio';
+    const effectiveSignal = signalBinding || inferEventSignalForSfxCue(trimmedName) || undefined;
     const saved = await saveAudioAssetRecord({
       id: globalThis.crypto.randomUUID(),
       projectId: activeProject.id,
-      name: clipName.trim() || 'Untitled Audio',
+      name: trimmedName,
       presetId: effectivePresetId,
       route: mappedGoogleRoute,
       modelId: effectiveModelId,
       wavBlobId: primaryBlob.id,
       variationBlobIds: varBlobIds,
+      ...(effectiveSignal ? { eventSignal: effectiveSignal } : {}),
       ...(sourceTab === 'presets' && sourcePcm === null ? { synthParams } : {}),
       ...(activeAudioSketch ? { audioSketch: activeAudioSketch } : {}),
       postProcess,
@@ -840,6 +879,9 @@ export function AudioFoundry() {
       durationSec: Number((frames / Math.max(1, primary.buffer.sampleRate)).toFixed(4)),
       createdAt: new Date().toISOString(),
     });
+    if (trimmedName.toLowerCase().startsWith('sfx:') && effectiveSignal) {
+      await setManifestSfxDisposition(activeProject.id, trimmedName, effectiveSignal);
+    }
     setStatusNotice(`Saved "${saved.name}" (${workerResult.variations.length} WAVs) to IndexedDB.`);
   };
 
@@ -975,6 +1017,17 @@ export function AudioFoundry() {
             Mic Sketch
           </button>
         </div>
+
+        {sourceTab === 'mic-sketch' && appRoute.screen === 'audio' && appRoute.cueSlug && (
+          <div
+            data-testid="audio-hum-manifest-banner"
+            className="rounded-md border border-cyan-500/40 bg-cyan-950/35 px-3 py-2 text-[11px] text-cyan-100"
+          >
+            Linked from Asset Needs cue{' '}
+            <span className="font-mono font-semibold">{appRoute.cueSlug}</span> · EventBus:{' '}
+            <span className="font-mono font-semibold">{signalBinding || 'unbound'}</span>
+          </div>
+        )}
 
         {sourceTab === 'mic-sketch' ? (
           <MicSketchPanel
@@ -1631,6 +1684,23 @@ export function AudioFoundry() {
             />
           </label>
 
+          <label className="block space-y-1">
+            <span className="text-[11px] text-slate-400">EventBus Signal Binding</span>
+            <select
+              data-testid="audio-signal-binding-select"
+              value={signalBinding}
+              onChange={(e) => setSignalBinding(e.target.value as SfxSignalBinding | '')}
+              className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1.5 font-mono text-[11px] text-slate-100"
+            >
+              <option value="">Unbound</option>
+              {SFX_SIGNAL_BINDING_VALUES.map((sig) => (
+                <option key={sig} value={sig}>
+                  {sig === 'unused' ? 'unused (explicit)' : `EventBus: ${sig}`}
+                </option>
+              ))}
+            </select>
+          </label>
+
           <button
             type="button"
             data-testid="audio-save-btn"
@@ -1692,6 +1762,23 @@ export function AudioFoundry() {
                       {Math.max(1, asset.variationBlobIds.length)} var
                     </div>
                   </div>
+                  <select
+                    aria-label={`EventBus signal for ${asset.name}`}
+                    data-testid={`audio-saved-signal-${asset.id}`}
+                    value={asset.eventSignal ?? ''}
+                    onChange={(e) => {
+                      const nextVal = e.target.value as SfxSignalBinding | '';
+                      void updateAudioAssetSignal(asset.id, asset.projectId, nextVal || undefined);
+                    }}
+                    className="rounded border border-slate-700 bg-slate-950 px-1 py-0.5 font-mono text-[10px] text-slate-200"
+                  >
+                    <option value="">Unbound</option>
+                    {SFX_SIGNAL_BINDING_VALUES.map((sig) => (
+                      <option key={sig} value={sig}>
+                        {sig}
+                      </option>
+                    ))}
+                  </select>
                   <div className="flex items-center gap-1">
                     <button
                       type="button"

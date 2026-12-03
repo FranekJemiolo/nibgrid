@@ -25,6 +25,7 @@ import {
   PoseClipDefinitionSchema,
   ProjectSchema,
   ProviderConfigSchema,
+  SfxSignalBindingSchema,
   SpriteNodeSchema,
   createDefaultArtBible,
   type ArtBible,
@@ -38,6 +39,7 @@ import {
   type PostProcessConfig,
   type Project,
   type ProviderConfig,
+  type SfxSignalBinding,
   type ShaderConfig,
   type SpriteNode,
   type VfxFlipbookConfig,
@@ -612,6 +614,7 @@ export class NibgridRepository {
       name?: string;
       artBible?: ArtBible;
       audioBindings?: AudioBindings;
+      manifestSfxDispositions?: Record<string, SfxSignalBinding>;
       readinessSnapshot?: GameReadinessSnapshot;
     },
   ): Promise<Project> {
@@ -628,6 +631,10 @@ export class NibgridRepository {
         updates.audioBindings !== undefined
           ? AudioBindingsSchema.parse(updates.audioBindings)
           : existing.audioBindings,
+      manifestSfxDispositions:
+        updates.manifestSfxDispositions !== undefined
+          ? updates.manifestSfxDispositions
+          : existing.manifestSfxDispositions,
       readinessSnapshot:
         updates.readinessSnapshot !== undefined
           ? updates.readinessSnapshot
@@ -638,6 +645,17 @@ export class NibgridRepository {
     await this.database.projects.put(updated);
     await this.cleanupOrphanedBlobs();
     return updated;
+  }
+
+  async updateProjectManifestSfxDispositions(
+    projectId: string,
+    dispositions: Record<string, SfxSignalBinding>,
+  ): Promise<Project> {
+    const validated: Record<string, SfxSignalBinding> = {};
+    for (const [k, v] of Object.entries(dispositions)) {
+      validated[k] = SfxSignalBindingSchema.parse(v);
+    }
+    return this.updateProjectMeta(projectId, { manifestSfxDispositions: validated });
   }
 
   async updateProjectArtBible(projectId: string, artBible: ArtBible): Promise<Project> {
@@ -1040,6 +1058,22 @@ export class NibgridRepository {
       }
     });
     return validated;
+  }
+
+  async updateAudioAssetSignal(
+    assetId: string,
+    eventSignal: SfxSignalBinding | undefined,
+  ): Promise<AudioAsset | undefined> {
+    const existing = await this.database.audioAssets.get(assetId);
+    if (!existing) return undefined;
+    const parsedExisting = AudioAssetSchema.parse(existing);
+    const updated = AudioAssetSchema.parse({
+      ...parsedExisting,
+      eventSignal:
+        eventSignal !== undefined ? SfxSignalBindingSchema.parse(eventSignal) : undefined,
+    });
+    await this.saveAudioAsset(updated);
+    return updated;
   }
 
   async deleteAudioAsset(assetId: string): Promise<void> {

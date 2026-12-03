@@ -1,3 +1,4 @@
+import type { ResolvedSfxSignalPaths } from '../domain/audioGameplay';
 import { sanitizeEntitySlug, type EntityDefinition } from '../domain/entitySchema';
 import {
   GAMEKIT_TEMPLATES,
@@ -148,6 +149,7 @@ export interface AssembleGameKitInput {
   readonly hasWorldGraph?: boolean;
   readonly hasDialogue?: boolean;
   readonly gameDesignSpec?: GameDesignSpec | null;
+  readonly sfxBindings?: ResolvedSfxSignalPaths;
   readonly resolvedEntityAssets?: Readonly<Record<string, ResolvedEntityGameKitAssets>>;
   readonly managedFiles?: readonly string[];
 }
@@ -172,6 +174,7 @@ export function assembleGodotGameKitFiles(input: AssembleGameKitInput): VirtualS
       includeDialogueAutoload: input.hasDialogue,
       includeSaveAutoload: true,
       includeEventBusAutoload: true,
+      includeSfxAutoload: true,
       includeInventoryAutoload: true,
       includeMusicAutoload: true,
       includeCutsceneAutoload: true,
@@ -211,7 +214,7 @@ export function assembleGodotGameKitFiles(input: AssembleGameKitInput): VirtualS
     files.push(mechScript);
   }
 
-  for (const sysScript of assembleGodotSystemsFiles(input.gameDesignSpec)) {
+  for (const sysScript of assembleGodotSystemsFiles(input.gameDesignSpec, input.sfxBindings)) {
     files.push(sysScript);
   }
 

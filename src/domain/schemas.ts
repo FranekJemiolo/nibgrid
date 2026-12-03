@@ -284,6 +284,22 @@ export const GoogleAudioRouteSchema = z.enum([
   'local-synth',
 ]);
 
+export const CORE_EVENTBUS_SFX_SIGNALS = ['jump', 'hit', 'pickup', 'death', 'boss_phase'] as const;
+
+export const SFX_SIGNAL_BINDING_VALUES = [
+  'jump',
+  'hit',
+  'pickup',
+  'death',
+  'boss_phase',
+  'ui_confirm',
+  'ability',
+  'unused',
+] as const;
+
+export const SfxSignalBindingSchema = z.enum(SFX_SIGNAL_BINDING_VALUES);
+export type SfxSignalBinding = z.infer<typeof SfxSignalBindingSchema>;
+
 export const AudioCategorySchema = z.enum(['sfx', 'ui', 'ambience', 'music', 'voice']);
 
 export const AudioBindingsSchema = z.object({
@@ -314,6 +330,7 @@ export const AudioAssetSchema = z.object({
   modelId: z.string().min(1),
   wavBlobId: z.string().min(1),
   variationBlobIds: z.array(z.string().min(1)).default([]),
+  eventSignal: SfxSignalBindingSchema.optional(),
   synthParams: ProceduralSfxParamsSchema.optional(),
   audioSketch: AudioSketchMetaSchema.optional(),
   postProcess: AudioPostProcessConfigSchema,
@@ -810,6 +827,7 @@ export const ProjectSchema = z.object({
   name: z.string().trim().min(1, 'Project name is required').max(120),
   artBible: ArtBibleSchema,
   audioBindings: AudioBindingsSchema.optional(),
+  manifestSfxDispositions: z.record(z.string(), SfxSignalBindingSchema).optional(),
   readinessSnapshot: GameReadinessSnapshotSchema.optional(),
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),

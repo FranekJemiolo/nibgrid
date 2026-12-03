@@ -1274,6 +1274,29 @@
 - `npm run test:e2e`: passed (`97/97` Chromium Playwright tests passed, including all 3 tests in `tests/e2e/m86-storage-backup-e2e.spec.ts` verifying OPFS incremental diff + scaffold preservation + persisted handle reuse across reload with 0 prompts, near-full quota warning + `persist()` status in Settings, and Backup -> Wipe IndexedDB -> Restore with identical SHA-256 hashes).
 - `VITE_BASE_PATH=/nibgrid/ npm run build` & `npm run build:ext`: passed.
 - GitHub Actions `CI`, `CI Parity`, and `Deploy to GitHub Pages` queued on push.
+---
+
+## Milestone 87 (2026-12-03): Audio Wired Into Gameplay
+
+### Architectural Decisions & Trade-Offs
+
+- **Pure-TS Audio Gameplay Domain, Manifest SFX Validator & Shared WAV Synthesis (`src/domain/audioGameplay.ts`, `src/domain/schemas.ts`, `src/db/database.ts`, `src/domain/assetManifest.ts`):** Added `SfxSignalBindingSchema` (`jump`, `hit`, `pickup`, `death`, `boss_phase`, `ui_confirm`, `ability`, `unused`) to `AudioAsset.eventSignal` and `Project.manifestSfxDispositions` persisted in Dexie (`updateAudioAssetSignal`, `updateProjectManifestSfxDispositions`). Implemented `validateManifestSfxBindings()` requiring every M76 Asset Needs SFX item to be bound to a gameplay `EventBus` signal or explicitly marked `'unused'` (`unboundSfxIssues` on `GodotGraphValidationReport`, enforced with `enforceSfxBindings`), and fixed `deriveAssetManifest()` SFX matching order so exact/prefixed cues never collide with `sfx:ability_*` aliases. Extracted shared `synthesizeManifestSfxWav()` and `synthesizeMusicStemWav()` helpers reused across `assetManifestBatchFill.ts`, `demoProjectSeeder.ts`, and `export-demo-godot.ts`.
+- **`EventBus.gd` -> `SfxManager.gd` & Adaptive `MusicManager.gd` (`src/export/godotMechanicsExporter.ts`, `src/export/godotSystemsExporter.ts`, `src/export/godotGameKitExporter.ts`, `src/export/godotRuntimeScripts.ts`, `src/export/godotComponentLibrary.ts`, `src/sync/fsaaSyncEngine.ts`):** Extended `EventBus.gd` with `player_jumped`, `enemy_hit`, `combat_state_changed`, and `audio_event_fired`. Added autoloaded `SfxManager.gd` (`NibgridSfxManager`) playing bound `res://audio/sfx_*.wav` assets across `jump`, `hit`, `pickup`, `death`, `boss_phase`, `ui_confirm`, and `ability`, plus upgraded `MusicManager.gd` to transition across `explore -> combat -> boss` on `combat_state_changed` and `boss_phase_changed` (`transition_log`, `has_progression()`). Wired gameplay signal emission in `PlayerController.gd`, `EnemyAiController.gd`, and `PickupComponent`, and exported real `audio/*.wav` + `audio/sfx_bindings.json` in `collectProjectGodotSyncFiles()`.
+- **Hum-to-Sound Deep Links & Headless Bot Telemetry (`src/store/useAppStore.ts`, `src/ui/director/AssetManifestPanel.tsx`, `src/ui/audio/AudioFoundry.tsx`, `src/ui/export/ShipToGodotPanel.tsx`, `src/export/godotBotPlaytesterExporter.ts`, `.github/workflows/ci.yml`):** Added `#/project/:id/audio?mode=hum&cue=<id>&prompt=<prompt>` routing and `"Hum to Sound"` links + EventBus signal selectors on every M76 SFX checklist row (`manifest-hum-btn-*`, `manifest-sfx-binding-*`, `asset-manifest-sfx-binding-status`, `audio-hum-manifest-banner`, `audio-signal-binding-select`, `ship-sfx-binding-status`). Upgraded `run_bot.gd` to sort non-boss rooms before boss rooms, fire real `EventBus` gameplay SFX and combat/boss stem changes, emit `audio_events` + `music_transitions`, and strengthened CI `godot-headless-smoke` to assert `jump`/`hit`/`pickup` SFX and chronological `explore -> combat -> boss` transitions.
+
+### Verification Results
+
+- `grep -rn "?key=" src packages --include="*.ts"`: `0` matches.
+- `npm run format:check`: passed (`Prettier` clean across `src/`, `packages/`, `desktop/`, `scripts/`, and `tests/`).
+- `npm run typecheck`: passed (`tsc --noEmit`, `0` errors).
+- `npm run lint`: passed (`eslint .`, `0` errors).
+- `npm run verify:parity`: passed (`verify-parity` `ok: true`, `tabCount: 21`, `studioToolCount: 13`, `mcpToolCount: 14`; `verify-routing` `ok: true`, `scannedFiles: 281`, `violations: []`).
+- `npm run test:unit`: passed (`118` test files, `415/415` tests passed, including `tests/unit/m87-audio-gameplay.test.ts` and `tests/unit/m76-asset-manifest.test.ts`).
+- `python3 -m unittest tests/unit/test_nibgrid_bridge.py -v`: passed (`6/6` tests).
+- `npm run test:e2e`: passed (`98/98` Chromium Playwright tests passed, including `tests/e2e/m87-audio-gameplay-e2e.spec.ts`).
+- `VITE_BASE_PATH=/nibgrid/ npm run build` & `npm run build:ext`: passed.
+- `npm run export:demo-godot -- /tmp/nibgrid-m87-verify` & `--with-grappling-hook`: passed (`208` and `211` files, `brokenReferences: 0`, verified `audio/sfx_*.wav`, `audio/music_*.wav`, `audio/sfx_bindings.json` `ok: true`, `scripts/systems/SfxManager.gd`, and `scripts/systems/MusicManager.gd`).
+- Headless Godot `4.3-stable` `audio_events` (`jump`/`hit`/`pickup`) & `music_transitions` (`explore -> combat -> boss`) + 7-template verification queued via GitHub Actions `CI` (`godot-headless-smoke`, `godot-template-matrix`) on push.
 
 
 

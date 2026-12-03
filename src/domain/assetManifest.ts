@@ -501,10 +501,17 @@ export function deriveAssetManifest(
 
   for (const cue of sfxCues) {
     const id = `sfx:${cue.slug}`;
-    const matchedAudio = nonPlaceholderAudio.find((a) => {
-      const lower = a.name.trim().toLowerCase();
-      return lower === id || sanitizeEntitySlug(lower).includes(cue.slug);
-    });
+    const matchedAudio =
+      nonPlaceholderAudio.find((a) => {
+        const lower = a.name.trim().toLowerCase();
+        const slug = sanitizeEntitySlug(lower);
+        return lower === id || slug === cue.slug || slug === `sfx_${cue.slug}`;
+      }) ??
+      nonPlaceholderAudio.find((a) => {
+        const lower = a.name.trim().toLowerCase();
+        if (lower.startsWith('sfx:') && lower !== id) return false;
+        return sanitizeEntitySlug(lower).includes(cue.slug);
+      });
     const placeholderRel = `placeholders/placeholder_${toSafePlaceholderId(id)}.wav`;
     const status = resolveStatusWithPlaceholderCheck(
       Boolean(matchedAudio),

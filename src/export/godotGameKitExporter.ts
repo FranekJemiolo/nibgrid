@@ -104,6 +104,7 @@ export function exportProjectGodot(opts: {
   readonly includeDialogueAutoload?: boolean;
   readonly includeSaveAutoload?: boolean;
   readonly includeEventBusAutoload?: boolean;
+  readonly includeSfxAutoload?: boolean;
   readonly includeInventoryAutoload?: boolean;
   readonly includeMusicAutoload?: boolean;
   readonly includeCutsceneAutoload?: boolean;
@@ -130,6 +131,9 @@ export function exportProjectGodot(opts: {
   const autoloadLines: string[] = [];
   if (opts.includeEventBusAutoload) {
     autoloadLines.push('EventBus="*res://scripts/core/EventBus.gd"');
+  }
+  if (opts.includeSfxAutoload) {
+    autoloadLines.push('SfxManager="*res://scripts/systems/SfxManager.gd"');
   }
   if (opts.includeWorldAutoload) {
     autoloadLines.push('WorldTransitionManager="*res://world/WorldTransitionManager.gd"');

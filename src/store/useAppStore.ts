@@ -21,6 +21,7 @@ import type {
   AudioBindings,
   Project,
   ProviderConfig,
+  SfxSignalBinding,
   ShaderConfig,
   SpriteNode,
 } from '../domain/schemas';
@@ -72,7 +73,13 @@ export type ScreenRoute =
       initialPixelTool?: PixelTool;
     }
   | { screen: 'atlas'; projectId: string }
-  | { screen: 'audio'; projectId: string }
+  | {
+      screen: 'audio';
+      projectId: string;
+      initialSourceTab?: 'presets' | 'mic-sketch';
+      cueSlug?: string;
+      cuePrompt?: string;
+    }
   | { screen: 'audit'; projectId: string }
   | { screen: 'entities'; projectId: string; playtestEntityId?: string }
   | { screen: 'world'; projectId: string }
@@ -148,7 +155,19 @@ export function parseHashRoute(hash: string): ScreenRoute {
   }
   const audioMatch = /^\/project\/([^/]+)\/audio$/.exec(path);
   if (audioMatch?.[1]) {
-    return { screen: 'audio', projectId: audioMatch[1] };
+    const params = query ? new URLSearchParams(query) : null;
+    const rawMode = params?.get('mode');
+    const initialSourceTab =
+      rawMode === 'hum' || rawMode === 'mic-sketch' ? 'mic-sketch' : undefined;
+    const cueSlug = params?.get('cue')?.trim() || undefined;
+    const cuePrompt = params?.get('prompt')?.trim() || undefined;
+    return {
+      screen: 'audio',
+      projectId: audioMatch[1],
+      ...(initialSourceTab ? { initialSourceTab } : {}),
+      ...(cueSlug ? { cueSlug } : {}),
+      ...(cuePrompt ? { cuePrompt } : {}),
+    };
   }
   const auditMatch = /^\/project\/([^/]+)\/audit$/.exec(path);
   if (auditMatch?.[1]) {
@@ -213,7 +232,13 @@ export function formatHashRoute(route: ScreenRoute): string {
     return `#/project/${route.projectId}/atlas`;
   }
   if (route.screen === 'audio') {
-    return `#/project/${route.projectId}/audio`;
+    const base = `#/project/${route.projectId}/audio`;
+    const sp = new URLSearchParams();
+    if (route.initialSourceTab === 'mic-sketch') sp.set('mode', 'hum');
+    if (route.cueSlug) sp.set('cue', route.cueSlug);
+    if (route.cuePrompt) sp.set('prompt', route.cuePrompt);
+    const qs = sp.toString();
+    return qs ? `${base}?${qs}` : base;
   }
   if (route.screen === 'audit') {
     return `#/project/${route.projectId}/audit`;
@@ -353,8 +378,18 @@ interface AppState {
   refreshSpriteNodes: (projectId: string) => Promise<void>;
   refreshAudioAssets: (projectId: string) => Promise<void>;
   saveAudioAssetRecord: (asset: AudioAsset) => Promise<AudioAsset>;
+  updateAudioAssetSignal: (
+    assetId: string,
+    projectId: string,
+    eventSignal: SfxSignalBinding | undefined,
+  ) => Promise<void>;
   deleteAudioAssetRecord: (assetId: string, projectId: string) => Promise<void>;
   patchProjectAudioBindings: (patch: Partial<AudioBindings>) => Promise<void>;
+  setManifestSfxDisposition: (
+    projectId: string,
+    manifestItemId: string,
+    disposition: SfxSignalBinding | null,
+  ) => Promise<void>;
 
   refreshEntities: (projectId: string) => Promise<void>;
   saveEntityRecord: (entity: EntityDefinition) => Promise<EntityDefinition>;
@@ -1159,10 +1194,45 @@ export const useAppStore = create<AppState>((set, get) => ({
     return saved;
   },
 
+  updateAudioAssetSignal: async (assetId, projectId, eventSignal) => {
+    await repository.updateAudioAssetSignal(assetId, eventSignal);
+    const audioAssets = await repository.listAudioAssets(projectId);
+    set({ audioAssets });
+  },
+
   deleteAudioAssetRecord: async (assetId, projectId) => {
     await repository.deleteAudioAsset(assetId);
     const audioAssets = await repository.listAudioAssets(projectId);
     set({ audioAssets });
+  },
+
+  setManifestSfxDisposition: async (projectId, manifestItemId, disposition) => {
+    await enqueueProjectWrite(async () => {
+      const dbProject = await repository.getProject(projectId);
+      if (!dbProject) return;
+      const nextDispositions: Record<string, SfxSignalBinding> = {
+        ...(dbProject.manifestSfxDispositions ?? {}),
+      };
+      if (disposition === null) {
+        delete nextDispositions[manifestItemId];
+      } else {
+        nextDispositions[manifestItemId] = disposition;
+      }
+      const updated = await repository.updateProjectManifestSfxDispositions(
+        projectId,
+        nextDispositions,
+      );
+      const currentActive = get().activeProject;
+      if (currentActive && currentActive.id === projectId) {
+        set({
+          activeProject: {
+            ...currentActive,
+            manifestSfxDispositions: updated.manifestSfxDispositions,
+            updatedAt: updated.updatedAt,
+          },
+        });
+      }
+    });
   },
 
   patchProjectAudioBindings: async (patch) => {

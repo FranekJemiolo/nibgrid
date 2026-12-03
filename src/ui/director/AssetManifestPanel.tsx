@@ -1,5 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, ExternalLink, Loader2, ShieldAlert, Sparkles, Square } from 'lucide-react';
+import {
+  CheckCircle2,
+  ExternalLink,
+  Loader2,
+  Mic,
+  ShieldAlert,
+  Sparkles,
+  Square,
+} from 'lucide-react';
 import type { TaskRoutingTable } from '../../../packages/model-router/src/routerCore';
 import { db } from '../../db/database';
 import {
@@ -10,9 +18,17 @@ import {
   type AssetManifestItem,
   type AssetManifestWorkshopLink,
 } from '../../domain/assetManifest';
+import { validateManifestSfxBindings } from '../../domain/audioGameplay';
 import type { EntityDefinition } from '../../domain/entitySchema';
 import type { GameDesignSpec } from '../../domain/gameDesignSpec';
-import type { AudioAsset, Project, ProviderConfig, SpriteNode } from '../../domain/schemas';
+import {
+  SFX_SIGNAL_BINDING_VALUES,
+  type AudioAsset,
+  type Project,
+  type ProviderConfig,
+  type SfxSignalBinding,
+  type SpriteNode,
+} from '../../domain/schemas';
 import type { GameKitTemplateId } from '../../export/godotGameKitExporter';
 import type { GodotGraphValidationReport } from '../../export/godotProjectCompiler';
 import type { ProjectNarrativeBundle } from '../../narrative/dialogueSchemas';
@@ -22,7 +38,7 @@ import {
   runAssetManifestBatchFill,
 } from '../../providers/assetManifestBatchFill';
 import { ProjectCostLedger, type CostLedgerEntry } from '../../providers/costLedger';
-import type { ScreenRoute } from '../../store/useAppStore';
+import { useAppStore, type ScreenRoute } from '../../store/useAppStore';
 import { collectAndValidateProjectGodotSyncFiles } from '../../sync/fsaaSyncEngine';
 import type { WorldGraph } from '../../world/worldGraphCore';
 
@@ -89,6 +105,8 @@ export function AssetManifestPanel(props: AssetManifestPanelProps) {
   const [placeholderValidation, setPlaceholderValidation] =
     useState<GodotGraphValidationReport | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const setManifestSfxDisposition = useAppStore((s) => s.setManifestSfxDisposition);
+  const updateAudioAssetSignal = useAppStore((s) => s.updateAudioAssetSignal);
 
   const manifest = useMemo(
     () =>
@@ -101,6 +119,13 @@ export function AssetManifestPanel(props: AssetManifestPanelProps) {
       }),
     [gameDesignSpec, worldGraph, entities, spriteNodes, audioAssets, rooms, narrativeBundle],
   );
+
+  const sfxValidation = useMemo(
+    () => validateManifestSfxBindings(manifest, audioAssets, project.manifestSfxDispositions),
+    [manifest, audioAssets, project.manifestSfxDispositions],
+  );
+
+  const audioAssetById = useMemo(() => new Map(audioAssets.map((a) => [a.id, a])), [audioAssets]);
 
   const costEstimate = useMemo(
     () =>
@@ -150,6 +175,7 @@ export function AssetManifestPanel(props: AssetManifestPanelProps) {
     gameDesignSpec,
     worldGraph,
     narrativeBundle,
+    project.manifestSfxDispositions,
   ]);
 
   const filteredItems = useMemo(() => {
@@ -304,6 +330,18 @@ export function AssetManifestPanel(props: AssetManifestPanelProps) {
             {placeholderCount} placeholder_* refs · {brokenCount} broken res:// refs
           </span>
 
+          <span
+            data-testid="asset-manifest-sfx-binding-status"
+            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[11px] ${
+              sfxValidation.ok
+                ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
+                : 'border-amber-500/40 bg-amber-500/15 text-amber-200'
+            }`}
+          >
+            {sfxValidation.unboundIssues.length} unbound SFX ({sfxValidation.boundCount} bound ·{' '}
+            {sfxValidation.unusedCount} unused)
+          </span>
+
           {isFilling ? (
             <button
               type="button"
@@ -399,47 +437,103 @@ export function AssetManifestPanel(props: AssetManifestPanelProps) {
             </tr>
           </thead>
           <tbody className="divide-y divide-[#222228]">
-            {filteredItems.map((item: AssetManifestItem) => (
-              <tr
-                key={item.id}
-                data-testid="asset-manifest-item"
-                data-status={item.status}
-                data-category={item.category}
-                className="hover:bg-[#191920]"
-              >
-                <td className="px-2.5 py-1.5 font-medium text-zinc-200">{item.label}</td>
-                <td className="px-2.5 py-1.5 font-mono text-[10px] text-zinc-400">
-                  {item.category}
-                </td>
-                <td className="px-2.5 py-1.5">
-                  <span
-                    className={`rounded border px-1.5 py-0.5 font-mono text-[10px] uppercase ${
-                      item.status === 'ready'
-                        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                        : item.status === 'placeholder'
-                          ? 'border-sky-500/40 bg-sky-500/15 text-sky-300'
-                          : 'border-amber-500/40 bg-amber-500/15 text-amber-200'
-                    }`}
-                  >
-                    {item.status}
-                  </span>
-                </td>
-                <td className="px-2.5 py-1.5 font-mono text-[10px] text-zinc-400">
-                  {item.status === 'ready' ? item.targetResPath : item.placeholderResPath}
-                </td>
-                <td className="px-2.5 py-1.5 text-right">
-                  <button
-                    type="button"
-                    data-testid={`manifest-open-workshop-${item.id}`}
-                    onClick={() => handleOpenWorkshop(item.workshopLink)}
-                    className="inline-flex items-center gap-1 rounded border border-[#2E2E35] bg-[#1A1A20] px-2 py-0.5 text-[10px] text-zinc-300 hover:border-amber-500/50 hover:text-amber-200"
-                  >
-                    {item.workshopLink.label}
-                    <ExternalLink className="h-2.5 w-2.5" />
-                  </button>
-                </td>
-              </tr>
-            ))}
+            {filteredItems.map((item: AssetManifestItem) => {
+              const matchedAudio = item.matchedAssetId
+                ? audioAssetById.get(item.matchedAssetId)
+                : undefined;
+              const effectiveSfxBinding: SfxSignalBinding | '' =
+                item.category === 'sfx'
+                  ? (project.manifestSfxDispositions?.[item.id] ?? matchedAudio?.eventSignal ?? '')
+                  : '';
+              return (
+                <tr
+                  key={item.id}
+                  data-testid="asset-manifest-item"
+                  data-status={item.status}
+                  data-category={item.category}
+                  className="hover:bg-[#191920]"
+                >
+                  <td className="px-2.5 py-1.5 font-medium text-zinc-200">{item.label}</td>
+                  <td className="px-2.5 py-1.5 font-mono text-[10px] text-zinc-400">
+                    {item.category}
+                  </td>
+                  <td className="px-2.5 py-1.5">
+                    <span
+                      className={`rounded border px-1.5 py-0.5 font-mono text-[10px] uppercase ${
+                        item.status === 'ready'
+                          ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                          : item.status === 'placeholder'
+                            ? 'border-sky-500/40 bg-sky-500/15 text-sky-300'
+                            : 'border-amber-500/40 bg-amber-500/15 text-amber-200'
+                      }`}
+                    >
+                      {item.status}
+                    </span>
+                  </td>
+                  <td className="px-2.5 py-1.5 font-mono text-[10px] text-zinc-400">
+                    {item.status === 'ready' ? item.targetResPath : item.placeholderResPath}
+                  </td>
+                  <td className="px-2.5 py-1.5 text-right">
+                    <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                      {item.category === 'sfx' && (
+                        <>
+                          <select
+                            aria-label={`EventBus signal binding for ${item.label}`}
+                            data-testid={`manifest-sfx-binding-${item.id}`}
+                            value={effectiveSfxBinding}
+                            onChange={(e) => {
+                              const nextVal = e.target.value as SfxSignalBinding | '';
+                              void setManifestSfxDisposition(project.id, item.id, nextVal || null);
+                              if (matchedAudio) {
+                                void updateAudioAssetSignal(
+                                  matchedAudio.id,
+                                  project.id,
+                                  nextVal || undefined,
+                                );
+                              }
+                            }}
+                            className="rounded border border-[#2E2E35] bg-[#16161B] px-1.5 py-0.5 font-mono text-[10px] text-zinc-200"
+                          >
+                            <option value="">Unbound</option>
+                            {SFX_SIGNAL_BINDING_VALUES.map((sig) => (
+                              <option key={sig} value={sig}>
+                                {sig === 'unused' ? 'unused (explicit)' : `EventBus: ${sig}`}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            data-testid={`manifest-hum-btn-${item.id}`}
+                            onClick={() =>
+                              void navigate({
+                                screen: 'audio',
+                                projectId: project.id,
+                                initialSourceTab: 'mic-sketch',
+                                cueSlug: item.id,
+                                cuePrompt: item.prompt,
+                              })
+                            }
+                            className="inline-flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-0.5 text-[10px] text-cyan-200 hover:bg-cyan-500/20"
+                          >
+                            <Mic className="h-2.5 w-2.5" />
+                            Hum to Sound
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        data-testid={`manifest-open-workshop-${item.id}`}
+                        onClick={() => handleOpenWorkshop(item.workshopLink)}
+                        className="inline-flex items-center gap-1 rounded border border-[#2E2E35] bg-[#1A1A20] px-2 py-0.5 text-[10px] text-zinc-300 hover:border-amber-500/50 hover:text-amber-200"
+                      >
+                        {item.workshopLink.label}
+                        <ExternalLink className="h-2.5 w-2.5" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

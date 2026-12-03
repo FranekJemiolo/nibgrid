@@ -60,6 +60,8 @@ export const PlaytestReportSchema = z.object({
   expectedJumpApexPx: z.number().nonnegative().optional(),
   jumpApexDeltaPx: z.number().nonnegative().optional(),
   audio_events: z.array(z.string()).default([]),
+  music_transitions: z.array(z.string()).default([]),
+  sfxVerified: z.boolean().optional(),
   roomRuns: z.array(BotRoomRunSchema).default([]),
   componentSelfTests: z
     .object({
