@@ -289,8 +289,40 @@ export interface ProviderHealthStatus {
   readonly message: string;
 }
 
+function resolveCloudByokProbeSpec(
+  profile: Extract<ModelProviderProfile, { kind: 'cloud-byok' }>,
+  apiKey: string,
+): { readonly url: string; readonly headers: Record<string, string> } {
+  if (profile.provider === 'gemini') {
+    return {
+      url: `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(profile.model)}`,
+      headers: { 'x-goog-api-key': apiKey },
+    };
+  }
+  if (profile.provider === 'anthropic') {
+    return {
+      url: 'https://api.anthropic.com/v1/models',
+      headers: {
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+      },
+    };
+  }
+  if (profile.provider === 'openrouter') {
+    return {
+      url: 'https://openrouter.ai/api/v1/models',
+      headers: { Authorization: `Bearer ${apiKey}` },
+    };
+  }
+  return {
+    url: 'https://api.openai.com/v1/models',
+    headers: { Authorization: `Bearer ${apiKey}` },
+  };
+}
+
 /**
- * Probing helper usable offline/in-Node with optional injected `fetchImpl`; never throws or leaks secrets.
+ * Probing helper executing real minimal authenticated requests across local and cloud providers;
+ * never throws or leaks secrets.
  */
 export async function probeModelProviderHealth(
   profile: ModelProviderProfile,
@@ -298,9 +330,12 @@ export async function probeModelProviderHealth(
     readonly fetchImpl?: typeof fetch;
     readonly secrets?: readonly string[];
     readonly antigravityDetected?: boolean;
+    readonly timeoutMs?: number;
   } = {},
 ): Promise<ProviderHealthStatus> {
   const start = Date.now();
+  const timeoutMs = opts.timeoutMs ?? 4000;
+
   if (profile.kind === 'offline-mock') {
     return {
       providerId: profile.id,
@@ -318,22 +353,34 @@ export async function probeModelProviderHealth(
       message: ok ? 'Antigravity MCP/ACP ready' : 'Antigravity CLI/config not linked',
     };
   }
-  if (profile.kind === 'cloud-byok') {
-    const hasSecret = (opts.secrets ?? []).some((s) => s.trim().length > 0);
-    return {
-      providerId: profile.id,
-      ok: hasSecret,
-      latencyMs: Date.now() - start,
-      message: hasSecret ? `${profile.provider} key stored securely` : 'No API key configured',
-    };
-  }
 
-  const probeUrl =
-    profile.kind === 'litert-local'
-      ? `http://127.0.0.1:${profile.port}/health`
-      : profile.kind === 'comfyui-local'
-        ? `${profile.baseUrl.replace(/\/+$/, '')}/system_stats`
-        : `${profile.baseUrl.replace(/\/+$/, '')}/models`;
+  let probeUrl: string;
+  const headers: Record<string, string> = {};
+
+  if (profile.kind === 'cloud-byok') {
+    const secret = (opts.secrets ?? []).map((s) => s.trim()).find((s) => s.length > 0);
+    if (!secret) {
+      return {
+        providerId: profile.id,
+        ok: false,
+        latencyMs: Date.now() - start,
+        message: 'No API key configured',
+      };
+    }
+    const spec = resolveCloudByokProbeSpec(profile, secret);
+    probeUrl = spec.url;
+    Object.assign(headers, spec.headers);
+  } else if (profile.kind === 'litert-local') {
+    probeUrl = `http://127.0.0.1:${profile.port}/health`;
+  } else if (profile.kind === 'comfyui-local') {
+    probeUrl = `${profile.baseUrl.replace(/\/+$/, '')}/system_stats`;
+  } else {
+    probeUrl = `${profile.baseUrl.replace(/\/+$/, '')}/models`;
+    const secret = (opts.secrets ?? []).map((s) => s.trim()).find((s) => s.length > 0);
+    if (secret) {
+      headers.Authorization = `Bearer ${secret}`;
+    }
+  }
 
   if (!opts.fetchImpl) {
     return {
@@ -344,13 +391,22 @@ export async function probeModelProviderHealth(
     };
   }
 
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : undefined;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : undefined;
+
   try {
-    const res = await opts.fetchImpl(probeUrl, { method: 'GET' });
+    const res = await opts.fetchImpl(probeUrl, {
+      method: 'GET',
+      ...(Object.keys(headers).length > 0 ? { headers } : {}),
+      ...(controller ? { signal: controller.signal } : {}),
+    });
     return {
       providerId: profile.id,
       ok: res.ok,
       latencyMs: Date.now() - start,
-      message: res.ok ? `Reachable (HTTP ${res.status})` : `HTTP ${res.status}`,
+      message: res.ok
+        ? `Authenticated & reachable (HTTP ${res.status})`
+        : `Auth/probe failed (HTTP ${res.status})`,
     };
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Unreachable';
@@ -360,5 +416,9 @@ export async function probeModelProviderHealth(
       latencyMs: Date.now() - start,
       message: redactSecretsInText(msg, opts.secrets),
     };
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
   }
 }

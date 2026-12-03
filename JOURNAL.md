@@ -900,3 +900,36 @@
 - `npm run build:ext`: passed.
 - `npm run export:demo-godot -- /tmp/crimson-whisker-godot`: passed (`137` files, `112` checked references, `0` broken references).
 
+---
+
+## Milestone 72 (2026-12-03): Universal OpenAI-Compatible Adapter, Vault Presets & Real Health Probes
+
+### Architectural Decisions & Trade-Offs
+
+- **Universal OpenAI-Compatible Adapter (`src/providers/openaiCompatibleProvider.ts`, `src/providers/registry.ts`):** Replaced and deleted `UnconfiguredHttpAdapter` with `OpenAiCompatibleProvider` supporting `/v1/chat/completions` (plain text, `json_object`/`json_schema` structured mode, vision `image_url` data URIs, and OpenAI function `tool_calls`), `/v1/images/generations` (`b64_json` and URL decoding), `/v1/images/edits` (multipart `FormData` with OpenAI alpha-`0` editable mask encoding and no manual `Content-Type` header), and `/v1/models` connection tests.
+- **6 Configurable Vault Presets (`src/ui/hub/ProviderVaultModal.tsx`):** Added one-click presets for **Ollama (Local)** (`http://127.0.0.1:11434/v1`), **LM Studio (Local)** (`http://127.0.0.1:1234/v1`), **llama.cpp Server (Local)** (`http://127.0.0.1:8080/v1`), **OpenRouter** (`https://openrouter.ai/api/v1`), **Groq** (`https://api.groq.com/openai/v1`), and **OpenAI** (`https://api.openai.com/v1`), keeping `Model ID` fully configurable and marking API keys optional for loopback endpoints.
+- **Asset Composer Wiring (`src/providers/assetAgentAdapter.ts`):** Wired `openai-compatible` and `custom-http` providers into `planAgentTurn()`, converting `STUDIO_GEMINI_TOOL_DECLARATIONS` to lowercase OpenAI `tools`, supporting multimodal thumbnail vision inputs, and parsing both native `tool_calls` and JSON-mode `{ toolCalls }` payloads.
+- **Real Authenticated Health Probes (`packages/model-router/src/routerCore.ts`, `src/ui/settings/ModelProvidersPanel.tsx`):** Replaced "key string exists" `cloud-byok` checks with minimal authenticated `GET` probes (`x-goog-api-key` for Gemini, `Authorization: Bearer` for OpenAI/OpenRouter/OpenAI-compatible, `x-api-key` for Anthropic) using `AbortController` timeouts and secret redaction.
+
+### Verification Results
+
+- `grep -rn "?key=" src packages --include="*.ts" --include="*.tsx"`: `0` matches.
+- `grep -rn "UnconfiguredHttpAdapter" src packages --include="*.ts" --include="*.tsx"`: `0` matches.
+- `npm run format:check`: passed.
+- `npm run typecheck`: passed (`tsc --noEmit`, 0 errors).
+- `npm run lint`: passed (`eslint .`, 0 errors).
+- `npm run verify:parity`: passed (`ok: true`, `tabCount: 21`, `studioToolCount: 13`, `mcpToolCount: 14`).
+- `npm run test:unit`: passed (`103` test files, `355/355` tests passed, including `tests/unit/m72-openai-compatible.test.ts`).
+- `python3 -m unittest tests/unit/test_nibgrid_bridge.py -v`: passed (`6/6` tests).
+- `npm run test:e2e`: passed (`79/79` Chromium Playwright tests passed, including `tests/e2e/m72-local-llm-e2e.spec.ts` intercepting `http://127.0.0.1:11434/v1/*` end-to-end).
+- `VITE_BASE_PATH=/nibgrid/ npm run build`: passed.
+- `npm run build:ext`: passed.
+- `npm run export:demo-godot -- /tmp/crimson-whisker-godot`: passed (`137` files, `112` checked references, `0` broken references).
+
+### Manual Verification Note (Local Ollama)
+
+- **Status:** Pending live desktop/local Ollama verification (automated E2E verified `http://127.0.0.1:11434/v1/*` via Chromium route interception).
+- **Procedure for local run:** Start `ollama serve` (with `OLLAMA_ORIGINS="*"` if serving browser origin), click **Ping Providers** in **Models** (`ModelProvidersPanel`) and run a **Composer** (`Cmd/Ctrl+L`) prompt using the **Ollama (Local)** preset, then record the served model name (e.g. `qwen2.5-coder:14b`) and observed latency here:
+  - Model: `_pending manual check_` · Ping latency: `_pending_` ms · Composer turn latency: `_pending_` ms.
+
+

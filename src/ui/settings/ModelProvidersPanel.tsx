@@ -138,13 +138,15 @@ export function ModelProvidersPanel() {
     }
   }, [localConfig, routingTable]);
 
-  // Reflect configured cloud/bridge entries in availability without emitting noisy HTTP errors
+  // Reflect configured cloud/bridge entries in availability until an explicit ping tests them
   const effectiveAvailability = useMemo<Record<string, boolean>>(() => {
     const next: Record<string, boolean> = { ...availability };
     const hasGeminiKey = providers.some(
       (p) => p.kind === 'gemini' && p.enabled && p.apiKey.trim().length > 0,
     );
-    if (hasGeminiKey) next['gemini-cloud'] = true;
+    if (hasGeminiKey && next['gemini-cloud'] === undefined) {
+      next['gemini-cloud'] = true;
+    }
     next['offline-mock'] = true;
     return next;
   }, [availability, providers]);
@@ -180,11 +182,22 @@ export function ModelProvidersPanel() {
       const nextAvail: Record<string, boolean> = { ...effectiveAvailability };
       const nextHealth: Record<string, ProviderHealthStatus> = {};
 
+      const fetchFn =
+        typeof globalThis.fetch === 'function' ? globalThis.fetch.bind(globalThis) : undefined;
       for (const prof of profiles) {
-        const geminiVault = providers.find((p) => p.kind === 'gemini' && p.enabled);
+        const matchingVault =
+          prof.kind === 'cloud-byok'
+            ? providers.find((p) => p.kind === 'gemini' && p.enabled && p.apiKey.trim().length > 0)
+            : prof.kind === 'openai-compatible'
+              ? providers.find(
+                  (p) => p.kind === 'openai-compatible' && p.enabled && p.apiKey.trim().length > 0,
+                )
+              : undefined;
         const status = await probeModelProviderHealth(prof, {
+          fetchImpl: fetchFn,
+          timeoutMs: 2500,
           antigravityDetected: detectRes.detected || Boolean(availability['antigravity-acp']),
-          secrets: geminiVault?.apiKey ? [geminiVault.apiKey] : [],
+          secrets: matchingVault?.apiKey ? [matchingVault.apiKey] : [],
         });
         nextHealth[prof.id] = status;
         nextAvail[prof.id] = status.ok;

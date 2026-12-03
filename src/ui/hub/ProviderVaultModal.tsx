@@ -25,6 +25,11 @@ import {
   validateComfyUiWorkflowTemplate,
 } from '../../providers/comfyuiWorkflows';
 import { DEFAULT_GEMINI_BASE_URL } from '../../providers/geminiProvider';
+import {
+  OPENAI_COMPATIBLE_PRESETS,
+  isLocalOpenAiEndpoint,
+  type OpenAiCompatiblePreset,
+} from '../../providers/openaiCompatibleProvider';
 import { resolveProviderAdapter } from '../../providers/registry';
 import { useAppStore } from '../../store/useAppStore';
 
@@ -157,7 +162,11 @@ export function ProviderVaultModal() {
 
     const defaults = KIND_DEFAULTS[kind];
     const isLocal =
-      defaults.isLocal || endpointUrl.includes('localhost') || endpointUrl.includes('127.0.0.1');
+      kind === 'openai-compatible'
+        ? isLocalOpenAiEndpoint(endpointUrl)
+        : defaults.isLocal ||
+          endpointUrl.includes('localhost') ||
+          endpointUrl.includes('127.0.0.1');
     const id = globalThis.crypto.randomUUID();
     const trimmedKey = apiKey.trim();
     const persistKeyInDb = kind === 'antigravity-bridge' ? !sessionOnlyToken : true;
@@ -218,6 +227,14 @@ export function ProviderVaultModal() {
     } finally {
       setTestingId(null);
     }
+  };
+
+  const applyOpenAiPreset = (preset: OpenAiCompatiblePreset) => {
+    setKind('openai-compatible');
+    setDisplayName(preset.displayName);
+    setEndpointUrl(preset.endpointUrl);
+    setModelId(preset.defaultModelId);
+    setFormError(null);
   };
 
   return (
@@ -527,8 +544,26 @@ export function ProviderVaultModal() {
             className="space-y-3 rounded-lg border border-slate-800 bg-slate-950/50 p-4"
           >
             <h3 className="text-xs font-semibold tracking-wider text-slate-400 uppercase">
-              Add Gemini BYOK or Local ComfyUI Provider
+              Add Gemini BYOK, OpenAI-Compatible, or Local ComfyUI Provider
             </h3>
+            <div className="space-y-1.5">
+              <span className="block text-[11px] font-medium text-slate-400">
+                OpenAI-Compatible Presets (Local &amp; Cloud)
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {OPENAI_COMPATIBLE_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    data-testid={`vault-preset-${preset.id}`}
+                    onClick={() => applyOpenAiPreset(preset)}
+                    className="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-indigo-500/60 hover:text-indigo-300"
+                  >
+                    {preset.displayName}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="space-y-1 text-xs">
                 <span className="text-slate-300">Adapter Type</span>
@@ -543,7 +578,9 @@ export function ProviderVaultModal() {
                     Antigravity Loopback Bridge (127.0.0.1:4188)
                   </option>
                   <option value="comfyui">Local ComfyUI (HTTP + WebSocket)</option>
-                  <option value="openai-compatible">OpenAI-Compatible Image API</option>
+                  <option value="openai-compatible">
+                    OpenAI-Compatible API (Ollama / LM Studio / OpenRouter / Groq / OpenAI)
+                  </option>
                   <option value="custom-http">Custom HTTP Endpoint</option>
                 </select>
               </label>
@@ -573,13 +610,13 @@ export function ProviderVaultModal() {
               </label>
 
               <label className="space-y-1 text-xs">
-                <span className="text-slate-300">Model ID</span>
+                <span className="text-slate-300">Model ID (Configurable)</span>
                 <input
                   type="text"
                   data-testid="vault-model-input"
                   value={modelId}
                   onChange={(e) => setModelId(e.target.value)}
-                  placeholder="gemini-2.5-flash-image"
+                  placeholder="e.g., qwen2.5-coder:14b, gpt-4o-mini, gemini-2.5-flash-image"
                   className="w-full rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-slate-100 focus:border-indigo-500 focus:outline-none"
                 />
               </label>
@@ -591,7 +628,9 @@ export function ProviderVaultModal() {
                   <span className="text-slate-300">
                     {kind === 'antigravity-bridge'
                       ? 'Ephemeral Session Token (nbg_... from nibgrid_bridge.py)'
-                      : 'API Key (Stored in Local IndexedDB Only)'}
+                      : kind === 'openai-compatible' && isLocalOpenAiEndpoint(endpointUrl)
+                        ? 'API Key (Optional for Local Runtimes)'
+                        : 'API Key (Stored in Local IndexedDB Only)'}
                   </span>
                   <input
                     type="password"

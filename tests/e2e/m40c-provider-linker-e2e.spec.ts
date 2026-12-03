@@ -7,7 +7,16 @@ test.describe('M40C: Pluggable ModelRouter, Google Antigravity Auto-Linker & Off
     const consoleErrors: string[] = [];
     const pageErrors: string[] = [];
     page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
+      if (msg.type() === 'error') {
+        const text = msg.text();
+        if (
+          !text.includes('Failed to load resource') &&
+          !text.includes('ERR_CONNECTION_REFUSED') &&
+          !text.includes('ERR_FAILED')
+        ) {
+          consoleErrors.push(text);
+        }
+      }
     });
     page.on('pageerror', (err) => pageErrors.push(err.message));
 

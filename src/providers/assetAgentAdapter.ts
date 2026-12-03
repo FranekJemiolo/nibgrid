@@ -11,9 +11,17 @@ import {
   type StudioToolCall,
 } from '../agent/studioToolRegistry';
 import type { ArtBible, ProviderConfig } from '../domain/schemas';
+import { base64ToUint8 } from '../processing/png';
 import { getBridgeSessionToken, resolveBridgeBaseUrl } from './antigravityBridgeProvider';
 import { ProviderError, classifyProviderError } from './errors';
 import { resolveGeminiBaseUrl } from './geminiProvider';
+import {
+  OpenAiCompatibleProvider,
+  buildOpenAiVisionMessage,
+  isLocalOpenAiEndpoint,
+  type OpenAiChatMessage,
+  type OpenAiToolDefinition,
+} from './openaiCompatibleProvider';
 import { resolveParallaxTextModelId } from './parallaxGenerator';
 
 export interface AgentTurnPlan {
@@ -450,6 +458,65 @@ function parseGeminiFunctionCalls(json: unknown): StudioToolCall[] {
   return calls;
 }
 
+function toStandardJsonSchema(node: unknown): unknown {
+  if (Array.isArray(node)) {
+    return node.map((item) => toStandardJsonSchema(item));
+  }
+  if (!node || typeof node !== 'object') {
+    return node;
+  }
+  const obj = node as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (k === 'type' && typeof v === 'string') {
+      out[k] = v.toLowerCase();
+    } else {
+      out[k] = toStandardJsonSchema(v);
+    }
+  }
+  return out;
+}
+
+export function buildOpenAiStudioTools(): readonly OpenAiToolDefinition[] {
+  return STUDIO_GEMINI_TOOL_DECLARATIONS.map((decl) => ({
+    type: 'function',
+    function: {
+      name: decl.name,
+      description: decl.description,
+      parameters: toStandardJsonSchema(decl.parameters) as Record<string, unknown>,
+    },
+  }));
+}
+
+function extractToolCallsFromOpenAiText(content: string): StudioToolCall[] {
+  const trimmed = content.trim();
+  if (!trimmed) return [];
+  const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(trimmed);
+  const candidateJson = fenced?.[1]?.trim() ?? trimmed;
+  try {
+    const parsed = JSON.parse(candidateJson) as unknown;
+    const rawList = Array.isArray(parsed)
+      ? parsed
+      : typeof parsed === 'object' &&
+          parsed !== null &&
+          Array.isArray((parsed as { toolCalls?: unknown }).toolCalls)
+        ? (parsed as { toolCalls: unknown[] }).toolCalls
+        : typeof parsed === 'object' && parsed !== null
+          ? [parsed]
+          : [];
+    const calls: StudioToolCall[] = [];
+    for (const entry of rawList) {
+      const valid = StudioToolCallSchema.safeParse(entry);
+      if (valid.success) {
+        calls.push(valid.data);
+      }
+    }
+    return calls;
+  } catch {
+    return [];
+  }
+}
+
 export interface PlanAgentTurnOptions {
   readonly customRules?: string;
   readonly thumbnails?: readonly AgentThumbnailInput[];
@@ -532,6 +599,77 @@ export async function planAgentTurn(
         secrets: [providerConfig.apiKey, token],
       });
     }
+  }
+
+  if (providerConfig.kind === 'openai-compatible' || providerConfig.kind === 'custom-http') {
+    const adapter = new OpenAiCompatibleProvider(providerConfig);
+    const userText = [
+      'USER ASSET EDIT REQUEST:',
+      prompt.trim(),
+      '',
+      formatResolvedContextText(resolvedContext),
+      '',
+      'Invoke the appropriate Studio tool(s) referencing exact resolved target slugs, or reply with JSON {"toolCalls": [{"toolName": "...", "args": {...}}]}.',
+    ].join('\n');
+
+    const userMsg: OpenAiChatMessage =
+      options.thumbnails && options.thumbnails.length > 0
+        ? buildOpenAiVisionMessage(
+            userText,
+            options.thumbnails.slice(0, 4).map((t) => ({
+              mimeType: t.mimeType || 'image/png',
+              bytes: base64ToUint8(t.base64Data),
+            })),
+          )
+        : { role: 'user', content: userText };
+
+    const result = await adapter.chatCompletion(
+      {
+        messages: [{ role: 'system', content: rulesBlock }, userMsg],
+        tools: buildOpenAiStudioTools(),
+        toolChoice: 'auto',
+      },
+      options.signal,
+    );
+
+    const toolCalls: StudioToolCall[] = [];
+    for (const tc of result.toolCalls) {
+      const parsed = StudioToolCallSchema.safeParse({
+        toolName: tc.name,
+        args: tc.args,
+      });
+      if (parsed.success) {
+        toolCalls.push(parsed.data);
+      }
+    }
+    if (toolCalls.length === 0) {
+      toolCalls.push(...extractToolCallsFromOpenAiText(result.content));
+    }
+
+    if (toolCalls.length === 0) {
+      throw new ProviderError({
+        code: 'INVALID_RESPONSE',
+        providerId: providerConfig.id,
+        retryable: true,
+        message: `${providerConfig.displayName} returned no valid Studio tool calls for that prompt.`,
+        remediation:
+          'Select a tool-capable model (e.g., qwen2.5-coder:14b or gpt-4o-mini) or mention a target with @slug.',
+      });
+    }
+
+    const isLocal =
+      providerConfig.capabilities.isLocal || isLocalOpenAiEndpoint(providerConfig.endpointUrl);
+    const estimatedUsd = isLocal
+      ? 0
+      : toolCalls.reduce((sum, c) => sum + estimateToolCallCostUsd(c, providerConfig.kind), 0);
+
+    return {
+      planSummary: `${providerConfig.displayName} (${providerConfig.modelId}) planned ${toolCalls.length} Studio tool call(s)`,
+      toolCalls,
+      estimatedUsd,
+      providerLabel: `${providerConfig.displayName} (${providerConfig.modelId})`,
+      usedMock: false,
+    };
   }
 
   // Gemini Flash Function Calling
