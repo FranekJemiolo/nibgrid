@@ -425,7 +425,7 @@ export function exportNibgridLinkPlugin(): VirtualSyncFile[] {
     'func _extract_watched_props(text: String) -> Dictionary:',
     '\tvar props: Dictionary = {}',
     '\tvar re := RegEx.new()',
-    '\tre.compile("(?:@export\\\\s+var\\\\s+|(?:^|\\\\n))?(jump_velocity|move_speed|gravity|attack_damage|max_hp)(?:\\\\s*:\\\\s*[A-Za-z0-9_]+)?\\\\s*=\\\\s*(-?\\\\d+(?:\\\\.\\\\d+)?)")',
+    '\tre.compile("(?:@export\\\\s+var\\\\s+|(?:^|\\\\n))?(jump_velocity|move_speed|gravity_up|gravity_down|gravity|coyote_time|jump_buffer|variable_jump_height|acceleration|friction|hitstop|camera_smoothing|attack_damage|max_hp)(?:\\\\s*:\\\\s*[A-Za-z0-9_]+)?\\\\s*=\\\\s*(-?\\\\d+(?:\\\\.\\\\d+)?)")',
     '\tfor m in re.search_all(text):',
     '\t\tvar pname: String = m.get_string(1)',
     '\t\tvar pval_str: String = m.get_string(2)',

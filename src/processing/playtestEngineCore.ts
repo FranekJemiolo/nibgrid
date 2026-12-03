@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { CollisionLayerShape } from '../domain/schemas';
+import { FeelProfileSchema, type FeelProfile } from '../domain/feelProfile';
 
 export const PlaytestMovementModeSchema = z.enum(['side-platformer', 'top-down']);
 export type PlaytestMovementMode = z.infer<typeof PlaytestMovementModeSchema>;
@@ -14,6 +15,7 @@ export const PlaytestJuiceConfigSchema = z.object({
   knockbackPx: z.number().min(0).max(400).default(110),
   flashDurationMs: z.number().min(0).max(500).default(120),
   attackDamage: z.number().int().min(1).max(999).default(12),
+  feelProfile: FeelProfileSchema.optional(),
 });
 export type PlaytestJuiceConfig = z.infer<typeof PlaytestJuiceConfigSchema>;
 
@@ -90,6 +92,8 @@ export interface PlaytestActorState {
   readonly frameElapsedMs: number;
   readonly attackCooldownMs: number;
   readonly hitAlreadyApplied: boolean;
+  readonly coyoteRemainingMs?: number;
+  readonly jumpBufferRemainingMs?: number;
 }
 
 export interface PlaytestDummyState {
@@ -224,6 +228,8 @@ export function createInitialPlaytestWorld(
       frameElapsedMs: 0,
       attackCooldownMs: 0,
       hitAlreadyApplied: false,
+      coyoteRemainingMs: 0,
+      jumpBufferRemainingMs: 0,
     },
     dummy: {
       x: Math.round(bounds.width * 0.54),
@@ -335,6 +341,8 @@ export function stepPlaytestSimulation(
     attackCooldownMs,
     hitAlreadyApplied,
   } = state.player;
+  let coyoteRemainingMs = state.player.coyoteRemainingMs ?? 0;
+  let jumpBufferRemainingMs = state.player.jumpBufferRemainingMs ?? 0;
 
   attackCooldownMs = Math.max(0, attackCooldownMs - safeDtMs);
 
@@ -344,12 +352,15 @@ export function stepPlaytestSimulation(
     facing = moveX > 0 ? 1 : -1;
   }
 
+  const feel = config.feelProfile;
+
   if (config.mode === 'top-down') {
     const moveY = (input.down ? 1 : 0) - (input.up ? 1 : 0);
     const len = Math.hypot(moveX, moveY);
+    const topSpeed = feel ? feel.move_speed : config.moveSpeedPx;
     if (len > 0) {
-      vx = (moveX / len) * config.moveSpeedPx;
-      vy = (moveY / len) * config.moveSpeedPx;
+      vx = (moveX / len) * topSpeed;
+      vy = (moveY / len) * topSpeed;
     } else {
       vx = 0;
       vy = 0;
@@ -357,6 +368,54 @@ export function stepPlaytestSimulation(
     x = Math.max(16, Math.min(entityMeta.stageWidth - 16, x + vx * dtSec));
     y = Math.max(24, Math.min(entityMeta.stageHeight - 16, y + vy * dtSec));
     grounded = true;
+  } else if (feel) {
+    // FeelProfile path: acceleration/friction, coyote time, jump buffer, variable jump, Velocity-Verlet + asymmetric gravity
+    const targetVx = moveX * feel.move_speed;
+    if (moveX !== 0) {
+      if (vx < targetVx) vx = Math.min(targetVx, vx + feel.acceleration * dtSec);
+      else if (vx > targetVx) vx = Math.max(targetVx, vx - feel.acceleration * dtSec);
+    } else {
+      if (vx > 0) vx = Math.max(0, vx - feel.friction * dtSec);
+      else if (vx < 0) vx = Math.min(0, vx + feel.friction * dtSec);
+    }
+
+    coyoteRemainingMs = grounded
+      ? feel.coyote_time * 1000
+      : Math.max(0, coyoteRemainingMs - safeDtMs);
+    const jumpHeld = input.jumpPressed || input.up;
+    jumpBufferRemainingMs = input.jumpPressed
+      ? feel.jump_buffer * 1000
+      : Math.max(0, jumpBufferRemainingMs - safeDtMs);
+
+    const wantsJump = jumpBufferRemainingMs > 0 || input.up;
+    if (wantsJump && coyoteRemainingMs > 0) {
+      vy = feel.jump_velocity;
+      grounded = false;
+      coyoteRemainingMs = 0;
+      jumpBufferRemainingMs = 0;
+    }
+
+    if (!jumpHeld && vy < 0 && feel.variable_jump_height > 0) {
+      const cutVy = feel.jump_velocity * (1 - feel.variable_jump_height);
+      if (vy < cutVy) {
+        vy = cutVy;
+      }
+    }
+
+    const activeGravity = vy < 0 ? feel.gravity_up : feel.gravity_down;
+    const vyHalf = vy + 0.5 * activeGravity * dtSec;
+    y += vyHalf * dtSec;
+    vy = vyHalf + 0.5 * activeGravity * dtSec;
+    x = Math.max(16, Math.min(entityMeta.stageWidth - 16, x + vx * dtSec));
+
+    if (y >= entityMeta.floorY) {
+      y = entityMeta.floorY;
+      vy = 0;
+      grounded = true;
+      coyoteRemainingMs = feel.coyote_time * 1000;
+    } else if (!grounded && y < entityMeta.floorY) {
+      grounded = false;
+    }
   } else {
     vx = moveX * config.moveSpeedPx;
     const wantsJump = input.jumpPressed || input.up;
@@ -462,7 +521,7 @@ export function stepPlaytestSimulation(
         dummyHp = Math.max(0, dummyHp - config.attackDamage);
         dummyVx = config.knockbackPx * facing;
         dummyFlash = config.flashDurationMs;
-        hitstopRemainingMs = config.hitstopMs;
+        hitstopRemainingMs = feel ? Math.round(feel.hitstop * 1000) : config.hitstopMs;
         shakeTrauma = 1.0;
         hitAlreadyApplied = true;
         hitAppliedThisStep = true;
@@ -507,6 +566,8 @@ export function stepPlaytestSimulation(
         frameElapsedMs,
         attackCooldownMs,
         hitAlreadyApplied,
+        coyoteRemainingMs,
+        jumpBufferRemainingMs,
       },
       dummy: {
         ...state.dummy,
@@ -521,4 +582,67 @@ export function stepPlaytestSimulation(
     },
     events,
   };
+}
+
+/**
+ * Runs a full-hold jump simulation step-by-step against `stepPlaytestSimulation`
+ * and returns the maximum upward displacement (apex in px) from floorY.
+ */
+export function measureSandboxJumpApexPx(profile: FeelProfile, dtMs = 1000 / 60): number {
+  const config = createDefaultPlaytestJuiceConfig({
+    mode: 'side-platformer',
+    moveSpeedPx: profile.move_speed,
+    jumpVelocityPx: profile.jump_velocity,
+    gravityPx: profile.gravity_up,
+    hitstopMs: Math.round(profile.hitstop * 1000),
+    feelProfile: profile,
+  });
+  const floorY = 260;
+  let state = createInitialPlaytestWorld(config, {
+    width: 320,
+    height: 300,
+    floorY,
+  });
+  let minY = state.player.y;
+
+  const box: PlaytestAabb = { minX: -8, minY: -16, maxX: 8, maxY: 0 };
+  const meta: PlaytestEntityMeta = {
+    stageWidth: 320,
+    stageHeight: 300,
+    floorY,
+    colliderBox: box,
+    hitbox: box,
+    hurtbox: box,
+    hitboxActiveFrames: [0],
+    clips: [
+      { name: 'idle', frameCount: 1, fps: 8, loop: true },
+      { name: 'jump', frameCount: 1, fps: 8, loop: false },
+    ],
+  };
+
+  for (let i = 0; i < 240; i++) {
+    const res = stepPlaytestSimulation(
+      state,
+      {
+        left: false,
+        right: false,
+        up: false,
+        down: false,
+        jumpPressed: i === 0 || !state.player.grounded,
+        attackPressed: false,
+      },
+      meta,
+      config,
+      dtMs,
+    );
+    state = res.nextState;
+    if (state.player.y < minY) {
+      minY = state.player.y;
+    }
+    if (i > 2 && state.player.grounded) {
+      break;
+    }
+  }
+
+  return Number((floorY - minY).toFixed(3));
 }

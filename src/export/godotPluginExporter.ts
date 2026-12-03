@@ -189,7 +189,17 @@ export function assembleGodotGameKitFiles(input: AssembleGameKitInput): VirtualS
     content: exportGameShellGd(input.templateId, input.projectName),
   });
 
-  for (const rtScript of exportGameKitRuntimeScripts(input.templateId)) {
+  const heroEntity =
+    input.entities.find((ent) => {
+      const slug = sanitizeEntitySlug(ent.slug || ent.displayName);
+      return slug.includes('player') || slug.includes('hero') || slug.includes('cat');
+    }) ?? input.entities[0];
+  const heroFeelProfile =
+    heroEntity && 'playtestConfig' in heroEntity
+      ? heroEntity.playtestConfig?.feelProfile
+      : undefined;
+
+  for (const rtScript of exportGameKitRuntimeScripts(input.templateId, heroFeelProfile)) {
     files.push(rtScript);
   }
 

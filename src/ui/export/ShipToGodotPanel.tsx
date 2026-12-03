@@ -18,8 +18,16 @@ import {
   Upload,
 } from 'lucide-react';
 import { db, repository } from '../../db/database';
+import {
+  computeAnalyticJumpApexPx,
+  feelProfileFromLegacyPhysics,
+  FEEL_PRESET_LABELS,
+  getFeelPreset,
+  type FeelProfile,
+} from '../../domain/feelProfile';
 import { GAMEKIT_TEMPLATES, type GameKitTemplateId } from '../../export/godotGameKitExporter';
 import type { GodotGraphValidationReport } from '../../export/godotProjectCompiler';
+import { exportGameKitRuntimeScripts } from '../../export/godotRuntimeScripts';
 import { packageStorefrontKitZip } from '../../export/storefrontKitExporter';
 import { createDefaultProjectNarrative } from '../../narrative/dialogueSchemas';
 import {
@@ -50,6 +58,7 @@ import {
 } from '../../sync/liveLinkTweaks';
 import { FixItCardList } from '../audit/FixItCardList';
 import { buildFixItCards } from '../audit/fixItEngine';
+import { GameFeelTuningPanel } from '../entities/GameFeelTuningPanel';
 import { ContextualInspector } from '../layout/ContextualInspector';
 import { GamePipelineRibbon } from '../layout/GamePipelineRibbon';
 
@@ -124,6 +133,31 @@ export function ShipToGodotPanel() {
   const [liveLinkTweakStatus, setLiveLinkTweakStatus] = useState<string | null>(null);
   const [streamedErrors, setStreamedErrors] = useState<readonly LiveLinkScriptErrorEvent[]>([]);
   const [viewportScreenshotSrc, setViewportScreenshotSrc] = useState<string | null>(null);
+  const [feelStatusNotice, setFeelStatusNotice] = useState<string | null>(null);
+
+  const heroEntity = useMemo(() => {
+    return (
+      entities.find((ent) => {
+        const lower = ent.slug.toLowerCase();
+        return lower.includes('player') || lower.includes('hero') || lower.includes('cat');
+      }) ?? entities[0]
+    );
+  }, [entities]);
+
+  const currentHeroFeel = useMemo<FeelProfile>(() => {
+    if (heroEntity?.playtestConfig?.feelProfile) {
+      return heroEntity.playtestConfig.feelProfile;
+    }
+    if (heroEntity?.playtestConfig) {
+      return feelProfileFromLegacyPhysics({
+        moveSpeedPx: heroEntity.playtestConfig.moveSpeedPx,
+        jumpVelocityPx: heroEntity.playtestConfig.jumpVelocityPx,
+        gravityPx: heroEntity.playtestConfig.gravityPx,
+        hitstopMs: heroEntity.playtestConfig.hitstopMs,
+      });
+    }
+    return getFeelPreset('tight');
+  }, [heroEntity]);
 
   const liveContextRef = useRef({
     activeProject,
@@ -274,6 +308,24 @@ export function ShipToGodotPanel() {
         rooms,
         gameDesignSpec: spec ?? null,
         graphValidation: validated.validation,
+        ...(heroEntity?.playtestConfig
+          ? {
+              playerPhysics: {
+                moveSpeedPx:
+                  heroEntity.playtestConfig.feelProfile?.move_speed ??
+                  heroEntity.playtestConfig.moveSpeedPx,
+                jumpVelocityPx:
+                  heroEntity.playtestConfig.feelProfile?.jump_velocity ??
+                  heroEntity.playtestConfig.jumpVelocityPx,
+                gravityPx:
+                  heroEntity.playtestConfig.feelProfile?.gravity_up ??
+                  heroEntity.playtestConfig.gravityPx,
+                ...(heroEntity.playtestConfig.feelProfile
+                  ? { feelProfile: heroEntity.playtestConfig.feelProfile }
+                  : {}),
+              },
+            }
+          : {}),
       });
       setAuditSummary(summary);
       setTriageDirectives(summary.directives);
@@ -281,6 +333,92 @@ export function ShipToGodotPanel() {
       setErrorMsg(err instanceof Error ? err.message : 'Automated playtest audit failed.');
     } finally {
       setIsAuditing(false);
+    }
+  };
+
+  const handleApplyHeroFeel = async (nextFeel: FeelProfile) => {
+    if (!activeProject) return;
+    setErrorMsg(null);
+    try {
+      let nextEntities = entities;
+      if (heroEntity) {
+        const baseCfg = heroEntity.playtestConfig ?? {
+          mode: 'side-platformer' as const,
+          moveSpeedPx: nextFeel.move_speed,
+          jumpVelocityPx: nextFeel.jump_velocity,
+          gravityPx: Math.min(2400, nextFeel.gravity_up),
+          hitstopMs: Math.min(250, Math.round(nextFeel.hitstop * 1000)),
+          screenShakePx: 4,
+          knockbackPx: 18,
+          flashDurationMs: 120,
+          attackDamage: 15,
+        };
+        const updatedHero = {
+          ...heroEntity,
+          playtestConfig: {
+            ...baseCfg,
+            moveSpeedPx: nextFeel.move_speed,
+            jumpVelocityPx: nextFeel.jump_velocity,
+            gravityPx: Math.min(2400, nextFeel.gravity_up),
+            hitstopMs: Math.min(250, Math.round(nextFeel.hitstop * 1000)),
+            feelProfile: nextFeel,
+          },
+          updatedAt: Date.now(),
+        };
+        await repository.saveEntity(updatedHero);
+        nextEntities = entities.map((e) => (e.id === updatedHero.id ? updatedHero : e));
+        await refreshEntities(activeProject.id);
+      }
+
+      const [spec, validated] = await Promise.all([
+        repository.getGameDesignSpec(activeProject.id),
+        collectAndValidateProjectGodotSyncFiles(
+          db,
+          activeProject,
+          nextEntities,
+          spriteNodes,
+          audioAssets,
+          rooms,
+          { gameKitTemplate: selectedTemplate },
+        ),
+      ]);
+      setGraphReport(validated.validation);
+      const summary = runLocalPreFlightPlaytestAudit({
+        rooms,
+        gameDesignSpec: spec ?? null,
+        graphValidation: validated.validation,
+        playerPhysics: {
+          moveSpeedPx: nextFeel.move_speed,
+          jumpVelocityPx: nextFeel.jump_velocity,
+          gravityPx: nextFeel.gravity_up,
+          feelProfile: nextFeel,
+        },
+      });
+      setAuditSummary(summary);
+      setTriageDirectives(summary.directives);
+
+      let pushedLive = false;
+      if (liveLinkState === 'connected' && liveLinkClientRef.current) {
+        const runtimeFiles = exportGameKitRuntimeScripts(selectedTemplate, nextFeel);
+        const playerScript = runtimeFiles.find((f) =>
+          f.relativePath.endsWith('PlayerController.gd'),
+        );
+        if (playerScript) {
+          await liveLinkClientRef.current.pushFiles([playerScript], { triggerImport: true });
+          pushedLive = true;
+        }
+      }
+
+      const apexPx = computeAnalyticJumpApexPx(nextFeel);
+      setFeelStatusNotice(
+        `Applied ${FEEL_PRESET_LABELS[nextFeel.preset]} · Apex ${apexPx.toFixed(1)} px · ${
+          summary.unreachableTargetCount === 0
+            ? `All ${summary.checkedRooms} room(s) reachable`
+            : `${summary.unreachableTargetCount} unreachable gap(s)`
+        }${pushedLive ? ' · Pushed to Live Link' : ''}.`,
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed updating game-feel profile.');
     }
   };
 
@@ -968,6 +1106,32 @@ export function ShipToGodotPanel() {
             )}
             <FixItCardList cards={fixItCards} />
           </div>
+
+          {/* M79: Game-Feel Tuning Panel (Live Preset + Reachability Re-Audit) */}
+          <section
+            data-testid="ship-feel-panel"
+            className="space-y-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3"
+          >
+            <GameFeelTuningPanel
+              testIdPrefix="ship-feel"
+              value={currentHeroFeel}
+              onChange={(nextFeel) => {
+                void handleApplyHeroFeel(nextFeel);
+              }}
+              extraActionLabel="Push Feel Profile & Re-Audit"
+              onExtraAction={(nextFeel) => {
+                void handleApplyHeroFeel(nextFeel);
+              }}
+            />
+            {feelStatusNotice && (
+              <p
+                data-testid="ship-feel-status"
+                className="rounded border border-amber-500/35 bg-amber-950/25 px-2.5 py-1.5 font-mono text-[11px] text-amber-200"
+              >
+                {feelStatusNotice}
+              </p>
+            )}
+          </section>
 
           {/* M69: Automated Playtest & Self-Healing Triage */}
           <div

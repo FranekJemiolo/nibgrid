@@ -4,6 +4,7 @@ import {
   sanitizeEntitySlug,
   type EntityDefinition,
 } from '../domain/entitySchema';
+import { feelProfileFromLegacyPhysics, type FeelProfile } from '../domain/feelProfile';
 import type { GameDesignSpec } from '../domain/gameDesignSpec';
 import type { SpriteNode } from '../domain/schemas';
 import type { GodotGraphValidationReport } from '../export/godotProjectCompiler';
@@ -77,21 +78,103 @@ export function applyLivePropertyChangeToEntities(
 
   const baseCfg = targetEntity.playtestConfig ?? DEFAULT_PLAYTEST_CONFIG;
   const prop = event.propertyName.trim();
-  const nextCfg = { ...baseCfg };
+  const nextCfg: typeof baseCfg & { feelProfile?: FeelProfile } = { ...baseCfg };
   let matched = false;
   let isPhysicsTweak = false;
 
+  const ensureFeel = (): FeelProfile =>
+    nextCfg.feelProfile
+      ? { ...nextCfg.feelProfile, preset: 'custom' }
+      : {
+          ...feelProfileFromLegacyPhysics({
+            moveSpeedPx: nextCfg.moveSpeedPx,
+            jumpVelocityPx: nextCfg.jumpVelocityPx,
+            gravityPx: nextCfg.gravityPx,
+            hitstopMs: nextCfg.hitstopMs,
+          }),
+          preset: 'custom',
+        };
+
   if (prop === 'jump_velocity' || prop === 'jumpVelocityPx') {
     const signedJump = event.value > 0 ? -event.value : event.value;
+    const clampedJump = Math.max(-900, Math.min(-40, Math.round(signedJump)));
     nextCfg.jumpVelocityPx = Math.max(-1200, Math.min(-50, Math.round(signedJump)));
+    if (nextCfg.feelProfile) {
+      nextCfg.feelProfile = { ...ensureFeel(), jump_velocity: clampedJump };
+    }
     matched = true;
     isPhysicsTweak = true;
   } else if (prop === 'move_speed' || prop === 'moveSpeedPx') {
+    const clampedSpeed = Math.max(20, Math.min(600, Math.round(event.value)));
     nextCfg.moveSpeedPx = Math.max(10, Math.min(2000, Math.round(event.value)));
+    if (nextCfg.feelProfile) {
+      nextCfg.feelProfile = { ...ensureFeel(), move_speed: clampedSpeed };
+    }
     matched = true;
     isPhysicsTweak = true;
+  } else if (prop === 'gravity_up') {
+    const gUp = Math.max(100, Math.min(3000, Math.round(event.value)));
+    nextCfg.gravityPx = Math.max(100, Math.min(2400, gUp));
+    nextCfg.feelProfile = { ...ensureFeel(), gravity_up: gUp };
+    matched = true;
+    isPhysicsTweak = true;
+  } else if (prop === 'gravity_down') {
+    const gDown = Math.max(100, Math.min(3600, Math.round(event.value)));
+    nextCfg.feelProfile = { ...ensureFeel(), gravity_down: gDown };
+    matched = true;
+    isPhysicsTweak = true;
+  } else if (prop === 'coyote_time') {
+    nextCfg.feelProfile = {
+      ...ensureFeel(),
+      coyote_time: Number(Math.max(0, Math.min(0.5, event.value)).toFixed(3)),
+    };
+    matched = true;
+    isPhysicsTweak = true;
+  } else if (prop === 'jump_buffer') {
+    nextCfg.feelProfile = {
+      ...ensureFeel(),
+      jump_buffer: Number(Math.max(0, Math.min(0.5, event.value)).toFixed(3)),
+    };
+    matched = true;
+    isPhysicsTweak = true;
+  } else if (prop === 'variable_jump_height') {
+    nextCfg.feelProfile = {
+      ...ensureFeel(),
+      variable_jump_height: Number(Math.max(0, Math.min(1, event.value)).toFixed(3)),
+    };
+    matched = true;
+    isPhysicsTweak = true;
+  } else if (prop === 'acceleration') {
+    nextCfg.feelProfile = {
+      ...ensureFeel(),
+      acceleration: Math.max(50, Math.min(6000, Math.round(event.value))),
+    };
+    matched = true;
+    isPhysicsTweak = true;
+  } else if (prop === 'friction') {
+    nextCfg.feelProfile = {
+      ...ensureFeel(),
+      friction: Math.max(50, Math.min(6000, Math.round(event.value))),
+    };
+    matched = true;
+    isPhysicsTweak = true;
+  } else if (prop === 'hitstop') {
+    const hs = Number(Math.max(0, Math.min(0.3, event.value)).toFixed(3));
+    nextCfg.hitstopMs = Math.min(250, Math.round(hs * 1000));
+    nextCfg.feelProfile = { ...ensureFeel(), hitstop: hs };
+    matched = true;
+  } else if (prop === 'camera_smoothing') {
+    nextCfg.feelProfile = {
+      ...ensureFeel(),
+      camera_smoothing: Number(Math.max(0, Math.min(30, event.value)).toFixed(2)),
+    };
+    matched = true;
   } else if (prop === 'gravity' || prop === 'gravityPx') {
-    nextCfg.gravityPx = Math.max(100, Math.min(4000, Math.round(event.value)));
+    const clampedG = Math.max(100, Math.min(4000, Math.round(event.value)));
+    nextCfg.gravityPx = clampedG;
+    if (nextCfg.feelProfile) {
+      nextCfg.feelProfile = { ...ensureFeel(), gravity_up: Math.min(3000, clampedG) };
+    }
     matched = true;
     isPhysicsTweak = true;
   } else if (prop === 'attack_damage' || prop === 'attackDamage') {
@@ -157,9 +240,21 @@ export async function reconcileLivePropertyTweakAndAudit(params: {
           gameDesignSpec: params.gameDesignSpec,
           graphValidation: params.graphValidation,
           playerPhysics: {
-            moveSpeedPx: playerEntity.playtestConfig?.moveSpeedPx ?? 140,
-            jumpVelocityPx: playerEntity.playtestConfig?.jumpVelocityPx ?? -310,
-            gravityPx: playerEntity.playtestConfig?.gravityPx ?? 980,
+            moveSpeedPx:
+              playerEntity.playtestConfig?.feelProfile?.move_speed ??
+              playerEntity.playtestConfig?.moveSpeedPx ??
+              140,
+            jumpVelocityPx:
+              playerEntity.playtestConfig?.feelProfile?.jump_velocity ??
+              playerEntity.playtestConfig?.jumpVelocityPx ??
+              -310,
+            gravityPx:
+              playerEntity.playtestConfig?.feelProfile?.gravity_up ??
+              playerEntity.playtestConfig?.gravityPx ??
+              980,
+            ...(playerEntity.playtestConfig?.feelProfile
+              ? { feelProfile: playerEntity.playtestConfig.feelProfile }
+              : {}),
           },
         })
       : null;

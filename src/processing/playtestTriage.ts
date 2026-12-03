@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { FeelProfile } from '../domain/feelProfile';
 import { validateGameDesignSpecCoherence, type GameDesignSpec } from '../domain/gameDesignSpec';
 import type { GodotGraphValidationReport } from '../export/godotProjectCompiler';
 import type { StoredRoomRecord } from './roomLayoutCore';
@@ -21,6 +22,10 @@ export const PlaytestReportSchema = z.object({
   musicVerified: z.boolean().default(false),
   cutsceneVerified: z.boolean().default(false),
   inventoryVerified: z.boolean().default(false),
+  feelPreset: z.string().optional(),
+  measuredJumpApexPx: z.number().nonnegative().optional(),
+  expectedJumpApexPx: z.number().nonnegative().optional(),
+  jumpApexDeltaPx: z.number().nonnegative().optional(),
   runtimeErrors: z.array(z.string()).default([]),
   stuckEvents: z.array(z.string()).default([]),
   warnings: z.array(z.string()).default([]),
@@ -143,6 +148,7 @@ export function runLocalPreFlightPlaytestAudit(params: {
     readonly moveSpeedPx?: number;
     readonly jumpVelocityPx?: number;
     readonly gravityPx?: number;
+    readonly feelProfile?: FeelProfile;
   };
 }): LocalPlaytestAuditSummary {
   const hasDoubleJump = Boolean(
@@ -153,12 +159,18 @@ export function runLocalPreFlightPlaytestAudit(params: {
   );
 
   const envelope = computePlayerJumpEnvelope({
-    moveSpeedPx: params.playerPhysics?.moveSpeedPx ?? 140,
-    jumpVelocityPx: params.playerPhysics?.jumpVelocityPx ?? -310,
-    gravityPx: params.playerPhysics?.gravityPx ?? 980,
+    moveSpeedPx:
+      params.playerPhysics?.feelProfile?.move_speed ?? params.playerPhysics?.moveSpeedPx ?? 140,
+    jumpVelocityPx:
+      params.playerPhysics?.feelProfile?.jump_velocity ??
+      params.playerPhysics?.jumpVelocityPx ??
+      -310,
+    gravityPx:
+      params.playerPhysics?.feelProfile?.gravity_up ?? params.playerPhysics?.gravityPx ?? 980,
     tileSizePx: params.rooms[0]?.blueprint.tileSizePx ?? 16,
     hasDoubleJump,
     hasDash,
+    feelProfile: params.playerPhysics?.feelProfile,
   });
 
   const directives: PlaytestTriageDirective[] = [];

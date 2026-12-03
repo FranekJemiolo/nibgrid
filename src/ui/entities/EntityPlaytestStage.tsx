@@ -5,6 +5,7 @@ import { synthesizeProceduralSfx } from '../../audio/proceduralSynth';
 import type { PcmBuffer } from '../../audio/types';
 import { repository } from '../../db/database';
 import type { EntityDefinition } from '../../domain/entitySchema';
+import { feelProfileFromLegacyPhysics, type FeelProfile } from '../../domain/feelProfile';
 import type { AudioAsset, Project, SpriteNode } from '../../domain/schemas';
 import {
   computeHitFlashUniform,
@@ -30,6 +31,7 @@ import {
 import { decodePngBytesToRgba } from '../../processing/png';
 import { generateBiomeTile } from '../../processing/sandboxBiomes';
 import { ScrubInput } from '../primitives/ScrubInput';
+import { GameFeelTuningPanel } from './GameFeelTuningPanel';
 
 export interface EntityPlaytestStageProps {
   readonly entity: EntityDefinition;
@@ -989,6 +991,29 @@ export function EntityPlaytestStage({
                 }
               />
             </div>
+
+            <GameFeelTuningPanel
+              compact
+              value={
+                config.feelProfile ??
+                feelProfileFromLegacyPhysics({
+                  moveSpeedPx: config.moveSpeedPx,
+                  jumpVelocityPx: config.jumpVelocityPx,
+                  gravityPx: config.gravityPx,
+                  hitstopMs: config.hitstopMs,
+                })
+              }
+              onChange={(nextFeel: FeelProfile) =>
+                setConfig((prev) => ({
+                  ...prev,
+                  moveSpeedPx: nextFeel.move_speed,
+                  jumpVelocityPx: nextFeel.jump_velocity,
+                  gravityPx: Math.min(2400, nextFeel.gravity_up),
+                  hitstopMs: Math.min(250, Math.round(nextFeel.hitstop * 1000)),
+                  feelProfile: nextFeel,
+                }))
+              }
+            />
 
             {statusNotice && (
               <div

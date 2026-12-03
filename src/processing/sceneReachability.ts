@@ -1,5 +1,10 @@
 import { z } from 'zod';
 import type { RoomLayoutBlueprint } from './roomLayoutCore';
+import {
+  computeAnalyticJumpAirTimeSec,
+  computeAnalyticJumpApexPx,
+  type FeelProfile,
+} from '../domain/feelProfile';
 
 export const OneWayPlatformSchema = z.object({
   id: z.string().min(1),
@@ -101,16 +106,23 @@ export function computePlayerJumpEnvelope(params: {
   readonly tileSizePx: number;
   readonly hasDoubleJump?: boolean;
   readonly hasDash?: boolean;
+  readonly feelProfile?: FeelProfile;
 }): JumpEnvelope {
-  const g = Math.max(100, params.gravityPx);
-  const vJump = Math.max(80, Math.abs(params.jumpVelocityPx));
-  const speed = Math.max(40, params.moveSpeedPx);
+  const g = Math.max(100, params.feelProfile?.gravity_up ?? params.gravityPx);
+  const vJump = Math.max(80, Math.abs(params.feelProfile?.jump_velocity ?? params.jumpVelocityPx));
+  const speed = Math.max(40, params.feelProfile?.move_speed ?? params.moveSpeedPx);
   const tile = Math.max(8, params.tileSizePx);
 
-  const singleHeight = (vJump * vJump) / (2 * g);
+  const singleHeight = params.feelProfile
+    ? computeAnalyticJumpApexPx(params.feelProfile)
+    : (vJump * vJump) / (2 * g);
+  const singleAirTime = params.feelProfile
+    ? computeAnalyticJumpAirTimeSec(params.feelProfile)
+    : (2 * vJump) / g;
+
   const heightMult = params.hasDoubleJump ? 1.75 : 1.0;
   const maxJumpHeightPx = Number((singleHeight * heightMult).toFixed(2));
-  const airTimeSec = Number((((2 * vJump) / g) * (params.hasDoubleJump ? 1.7 : 1.0)).toFixed(3));
+  const airTimeSec = Number((singleAirTime * (params.hasDoubleJump ? 1.7 : 1.0)).toFixed(3));
   const dashBonusPx = params.hasDash ? 48 : 0;
   const maxJumpDistancePx = Number((speed * airTimeSec + dashBonusPx).toFixed(2));
 

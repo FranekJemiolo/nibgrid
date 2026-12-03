@@ -1082,3 +1082,28 @@
 - `VITE_BASE_PATH=/nibgrid/ npm run build`: passed.
 - `npm run build:ext`: passed.
 - `npm run export:demo-godot -- /tmp/crimson-whisker-godot`: passed (`142` files, `113` checked references, `0` broken references).
+
+---
+
+## Milestone 79 (2026-12-03): Game-Feel Tuning Panel & Godot Jump-Apex Parity
+
+### Architectural Decisions & Trade-Offs
+
+- **Shared `FeelProfile` Model & Preset Pack (`src/domain/feelProfile.ts`):** Defined `FeelProfileSchema`, `BuiltinFeelPresetIdSchema`, and 4 preset configurations (**Tight / Celeste-like**, **Floaty / Airy**, **Heavy / Tanky**, **Mario-esque / Momentum**) over 11 physics/camera feel parameters (`move_speed`, `jump_velocity`, `coyote_time`, `jump_buffer`, `variable_jump_height`, `gravity_up`, `gravity_down`, `acceleration`, `friction`, `hitstop`, `camera_smoothing`), plus analytic kinematic helpers (`computeAnalyticJumpApexPx`, `computeAnalyticJumpAirTimeSec`).
+- **Browser Sandbox, Reachability Solver & Godot Runtime Parity (`src/processing/playtestEngineCore.ts`, `src/processing/sceneReachability.ts`, `src/processing/playtestTriage.ts`, `src/export/godotRuntimeScripts.ts`, `src/export/godotBotPlaytesterExporter.ts`, `.github/workflows/ci.yml`):** Upgraded `stepPlaytestSimulation()`, `computePlayerJumpEnvelope()`, and `PlayerController.gd` to integrate Velocity-Verlet jumps with asymmetric `gravity_up`/`gravity_down`, horizontal acceleration/friction, coyote time, jump buffering, variable jump height cut, hitstop freeze frames, and `Camera2D.position_smoothing_speed`, ensuring sandbox (`measureSandboxJumpApexPx`), reachability solver, and exported Godot `PlayerController.gd` (`measure_jump_apex_px`) match analytic `H = v0^2 / (2 * gravity_up)` within `<= 2.0 px` (`jumpApexDeltaPx` asserted inside headless Godot `4.3` CI via `run_bot.gd`). Kept legacy instant horizontal movement active when `feelProfile` is omitted so existing tests remain deterministic.
+- **Studio Tuning Panels & Live Link Integration (`src/ui/entities/GameFeelTuningPanel.tsx`, `src/ui/entities/EntityPlaytestStage.tsx`, `src/ui/export/ShipToGodotPanel.tsx`, `src/export/godotLiveLinkExporter.ts`, `src/sync/liveLinkTweaks.ts`):** Built reusable `GameFeelTuningPanel` wired into the Mini-Playtest stage and **Ship to Godot** (`ship-feel-panel`), persisting changes onto the hero entity, automatically re-running `runLocalPreFlightPlaytestAudit()` with the updated `FeelProfile`, pushing regenerated `PlayerController.gd` over Live Link when connected, and streaming Godot-side feel property tweaks back into Dexie.
+
+### Verification Results
+
+- `grep -rn "?key=" src packages --include="*.ts" --include="*.tsx"`: `0` matches.
+- `npm run format:check`: passed.
+- `npm run typecheck`: passed (`tsc --noEmit`, 0 errors).
+- `npm run lint`: passed (`eslint .`, 0 errors).
+- `npm run verify:parity`: passed (`verify-parity` `ok: true`, `tabCount: 21`, `studioToolCount: 13`, `mcpToolCount: 14`; `verify-routing` `ok: true`, `scannedFiles: 265`, `violations: []`).
+- `npm run test:unit`: passed (`110` test files, `383/383` tests passed, including `tests/unit/m79-feel-profile.test.ts`).
+- `python3 -m unittest tests/unit/test_nibgrid_bridge.py -v`: passed (`6/6` tests).
+- `npm run test:e2e`: passed (`87/87` Chromium Playwright tests passed, including `tests/e2e/m79-game-feel-e2e.spec.ts`).
+- `VITE_BASE_PATH=/nibgrid/ npm run build`: passed.
+- `npm run build:ext`: passed.
+- `npm run export:demo-godot -- /tmp/crimson-whisker-godot`: passed (`142` files, `113` checked references, `0` broken references).
+
