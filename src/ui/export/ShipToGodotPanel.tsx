@@ -68,6 +68,7 @@ import { GameFeelTuningPanel } from '../entities/GameFeelTuningPanel';
 import { ContextualInspector } from '../layout/ContextualInspector';
 import { GamePipelineRibbon } from '../layout/GamePipelineRibbon';
 import { GameReadinessCard } from './GameReadinessCard';
+import { ReleasePipelinePanel } from './ReleasePipelinePanel';
 import { WebPlayPreviewPanel } from './WebPlayPreviewPanel';
 
 const AUTOSYNC_STORAGE_KEY = 'nibgrid.autoSync';
@@ -1265,6 +1266,9 @@ export function ShipToGodotPanel() {
 
           {/* M80: In-Studio Single-Threaded Web Play Preview */}
           <WebPlayPreviewPanel projectName={activeProject?.name ?? 'Nibgrid Game'} />
+
+          {/* M88: One-Click 4-Platform Release Pipeline & itch.io */}
+          <ReleasePipelinePanel selectedTemplate={selectedTemplate} />
 
           {/* M69: Automated Playtest & Self-Healing Triage */}
           <div

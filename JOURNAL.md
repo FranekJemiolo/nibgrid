@@ -1296,7 +1296,30 @@
 - `npm run test:e2e`: passed (`98/98` Chromium Playwright tests passed, including `tests/e2e/m87-audio-gameplay-e2e.spec.ts`).
 - `VITE_BASE_PATH=/nibgrid/ npm run build` & `npm run build:ext`: passed.
 - `npm run export:demo-godot -- /tmp/nibgrid-m87-verify` & `--with-grappling-hook`: passed (`208` and `211` files, `brokenReferences: 0`, verified `audio/sfx_*.wav`, `audio/music_*.wav`, `audio/sfx_bindings.json` `ok: true`, `scripts/systems/SfxManager.gd`, and `scripts/systems/MusicManager.gd`).
-- Headless Godot `4.3-stable` `audio_events` (`jump`/`hit`/`pickup`) & `music_transitions` (`explore -> combat -> boss`) + 7-template verification queued via GitHub Actions `CI` (`godot-headless-smoke`, `godot-template-matrix`) on push.
+- GitHub Actions `CI` (`47219124135`), `CI Parity` (`47219123974`), and `Deploy to GitHub Pages` (`47219124207`) all passed (`success`) for commit `b993798`.
+---
+
+## Milestone 88 (2026-12-03): One-Click Release Pipeline & itch.io
+
+### Architectural Decisions & Trade-Offs
+
+- **Vault-Backed GitHub Workflow Dispatch & Secret Isolation (`src/providers/githubReleaseTransport.ts`, `src/ui/hub/ProviderVaultModal.tsx`):** Created `dispatchGitHubReleaseWorkflow()` inside `src/providers/` to satisfy `scripts/verify-routing.ts`, storing the GitHub Release PAT (`GITHUB_RELEASE_VAULT_ID`) inside `providerConfigs` (with `enabled: false` so task routing never selects it) under M71 AES-256-GCM + PBKDF2 passphrase encryption. Passes credentials exclusively in `Authorization: Bearer` headers and wraps every failure path with `sanitizeReleaseLog()` -> `redactSecrets()` so tokens never appear in URLs, error banners, logs, or exports.
+- **4-Platform Export Presets, Auto-Changelog, Desktop Host Release & Butler CLI (`src/export/godotGameKitExporter.ts`, `src/export/releasePipeline.ts`, `src/ui/export/ReleasePipelinePanel.tsx`, `src/ui/export/ShipToGodotPanel.tsx`):** Expanded `exportGodotExportPresetsCfg()` with complete Godot `4.3` options sections for **4** platforms (`Web` single-threaded no-COEP, `Windows Desktop`, `macOS` with `codesign/codesign=0`, `Linux/X11` using `platform="Linux"`), validated by `validateFourPlatformExportPresets()`. Added `generateReleaseChangelogMarkdown()`, `buildButlerPushCommand()`, and `runLocalDesktopRelease()` (`HostAdapter` local Godot launch when available, with browser fallback guidance) inside **Ship to Godot** (`ship-release-panel`).
+- **Automated 4-Platform Build Bundle & itch.io Butler Verification (`scripts/build-release-bundle.ts`, `scripts/verify-butler-dry-run.ts`, `.github/workflows/export-game.yml`, `.github/workflows/ci.yml`):** Upgraded `export-game.yml` and added `godot-release-pipeline-smoke` to `ci.yml` to cache/extract all 4 Godot `4.3-stable` export templates, verify `playtest_report.json` (`ok: true`), package **Web + Windows + macOS + Linux** archives alongside Storefront Kit ZIP + `CHANGELOG.md` + SHA-256 `release_manifest.json`, and run itch.io `butler push --dry-run` against a test channel.
+
+### Verification Results
+
+- `grep -rn "?key=" src packages --include="*.ts"`: `0` matches.
+- `npm run format:check`: passed (`Prettier` clean across all workspace files).
+- `npm run typecheck`: passed (`tsc --noEmit`, `0` errors).
+- `npm run lint`: passed (`eslint .`, `0` errors).
+- `npm run verify:parity`: passed (`verify-parity` `ok: true`, `tabCount: 21`, `studioToolCount: 13`, `mcpToolCount: 14`; `verify-routing` `ok: true`, `scannedFiles: 284`, `violations: []`).
+- `npm run test:unit`: passed (`119` test files, `420/420` tests passed, including `tests/unit/m88-release-pipeline.test.ts` and `tests/unit/m60-end-to-end-polish.test.ts`).
+- `python3 -m unittest tests/unit/test_nibgrid_bridge.py -v`: passed (`6/6` tests).
+- `npm run test:e2e`: passed (`99/99` Chromium Playwright tests passed, including `tests/e2e/m88-release-pipeline-e2e.spec.ts` verifying Vault PAT storage, intercepted `export-game.yml` dispatch inputs, and zero token leak on HTTP `401` errors).
+- `VITE_BASE_PATH=/nibgrid/ npm run build` & `npm run build:ext`: passed.
+- `npm run export:demo-godot -- /tmp/nibgrid-m88-verify`: passed (`208` files, `checkedReferences: 153`, `brokenReferences: 0`).
+- GitHub Actions 4-platform release build (`Web`, `Windows Desktop`, `macOS`, `Linux/X11`) + `playtest_report.json` + `butler push --dry-run` queued via `CI` (`godot-release-pipeline-smoke`) on push.
 
 
 

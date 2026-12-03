@@ -31,6 +31,7 @@ import {
   type OpenAiCompatiblePreset,
 } from '../../providers/openaiCompatibleProvider';
 import { createVaultProviderConfig, testVaultProviderConnection } from '../../providers/taskRouter';
+import { GITHUB_RELEASE_VAULT_ID } from '../../providers/githubReleaseTransport';
 import { useAppStore } from '../../store/useAppStore';
 
 type ConfigurableKind = Exclude<ProviderKind, 'mock' | 'antigravity-agent'>;
@@ -167,7 +168,10 @@ export function ProviderVaultModal() {
         : defaults.isLocal ||
           endpointUrl.includes('localhost') ||
           endpointUrl.includes('127.0.0.1');
-    const id = globalThis.crypto.randomUUID();
+    const id =
+      kind === 'custom-http' && modelId.trim() === 'github-actions-release'
+        ? GITHUB_RELEASE_VAULT_ID
+        : globalThis.crypto.randomUUID();
     const trimmedKey = apiKey.trim();
     const persistKeyInDb = kind === 'antigravity-bridge' ? !sessionOnlyToken : true;
 
@@ -557,6 +561,20 @@ export function ProviderVaultModal() {
                     {preset.displayName}
                   </button>
                 ))}
+                <button
+                  type="button"
+                  data-testid="vault-preset-github-release"
+                  onClick={() => {
+                    setKind('custom-http');
+                    setDisplayName('GitHub Release Token (Vault)');
+                    setEndpointUrl('https://api.github.com');
+                    setModelId('github-actions-release');
+                    setFormError(null);
+                  }}
+                  className="rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-200 hover:border-amber-400"
+                >
+                  GitHub Release PAT
+                </button>
               </div>
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
