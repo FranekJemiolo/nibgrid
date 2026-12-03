@@ -11,6 +11,7 @@ export interface ComposableEntityInput {
   readonly role?: 'player' | 'enemy' | 'npc' | 'prop';
   readonly spriteResPath?: string;
   readonly canvasTextureResPath?: string;
+  readonly spriteFramesResPath?: string;
   readonly shaderMatResPath?: string;
   readonly audioResPath?: string;
   readonly maxHp?: number;
@@ -161,6 +162,14 @@ export function exportComposableEntityTscn(input: ComposableEntityInput): string
     ctrlExtId = `${nextExt++}_ctrl`;
     extResources.push(
       `[ext_resource type="Script" path="${escapeGodotString(input.controllerScriptResPath.trim())}" id="${ctrlExtId}"]`,
+    );
+  }
+
+  let framesExtId: string | null = null;
+  if (input.spriteFramesResPath?.trim()) {
+    framesExtId = `${nextExt++}_frames`;
+    extResources.push(
+      `[ext_resource type="SpriteFrames" path="${escapeGodotString(input.spriteFramesResPath.trim())}" id="${framesExtId}"]`,
     );
   }
 
@@ -320,8 +329,20 @@ export function exportComposableEntityTscn(input: ComposableEntityInput): string
     '',
     '[node name="Sprite2D" type="Sprite2D" parent="."]',
     `texture_filter = ${filter}`,
+    ...(framesExtId ? ['visible = false'] : []),
     ...(texExtId ? [`texture = ExtResource("${texExtId}")`] : []),
     ...(matExtId ? [`material = ExtResource("${matExtId}")`] : []),
+    ...(framesExtId
+      ? [
+          '',
+          '[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="."]',
+          `texture_filter = ${filter}`,
+          `sprite_frames = ExtResource("${framesExtId}")`,
+          'animation = &"idle"',
+          'autoplay = "idle"',
+          ...(matExtId ? [`material = ExtResource("${matExtId}")`] : []),
+        ]
+      : []),
     '',
     '[node name="LightOccluder2D" type="LightOccluder2D" parent="Sprite2D"]',
     'occluder = SubResource("Occluder_1")',

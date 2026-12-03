@@ -4,6 +4,7 @@ import {
   Code2,
   FileArchive,
   FileCode2,
+  Film,
   FolderSync,
   Play,
   Plus,
@@ -29,6 +30,12 @@ import type { SpriteNode } from '../../domain/schemas';
 import { assembleGodotEntityFiles, type VirtualSyncFile } from '../../export/godotPrefabAssembler';
 import { decodePngBytesToRgba } from '../../processing/png';
 import type { RgbaBuffer } from '../../processing/types';
+import {
+  commitFullAnimationSetToDb,
+  generateFullAnimationSetFromSprite,
+  type FullAnimationSetResult,
+} from '../../providers/animationSetGenerator';
+import { getProviderForTask } from '../../providers/taskRouter';
 import { useUxModeStore } from '../../state/uxModeStore';
 import { useAppStore } from '../../store/useAppStore';
 import {
@@ -80,10 +87,16 @@ export function EntityHubView() {
     spriteNodes,
     audioAssets,
     entities,
+    providers,
+    routingTable,
+    providerAvailability,
     syncTarget,
     navigate,
     saveEntityRecord,
     deleteEntityRecord,
+    setLastRoutingNotice,
+    checkAndReserveBudget,
+    recordCostLedgerEntry,
     refreshSyncTarget,
     refreshSpriteNodes,
     refreshAudioAssets,
@@ -106,6 +119,8 @@ export function EntityHubView() {
   const [slugLocked, setSlugLocked] = useState(false);
   const [saving, setSaving] = useState(false);
   const [autoAssembling, setAutoAssembling] = useState(false);
+  const [generatingAnimSetId, setGeneratingAnimSetId] = useState<string | null>(null);
+  const [animSetReport, setAnimSetReport] = useState<FullAnimationSetResult | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
   const [previewFiles, setPreviewFiles] = useState<readonly VirtualSyncFile[]>([]);
@@ -295,6 +310,67 @@ export function EntityHubView() {
     }
   };
 
+  const handleGenerate7ClipAnimSet = async (entity: EntityDefinition, primaryNode: SpriteNode) => {
+    if (!activeProject || generatingAnimSetId) return;
+    const resolvedTask = getProviderForTask('sprite-inpaint', {
+      providers,
+      routingTable,
+      availability: providerAvailability,
+    });
+    const provider = resolvedTask.config;
+    setLastRoutingNotice(resolvedTask.fallbackNotice);
+    const estUsd = provider.kind === 'mock' || provider.kind === 'comfyui' ? 0 : 0.08;
+    if (!checkAndReserveBudget(estUsd, 'sprite-inpaint')) {
+      setErrorBanner(useAppStore.getState().budgetBanner ?? 'Project budget cap reached.');
+      return;
+    }
+
+    setGeneratingAnimSetId(entity.id);
+    setErrorBanner(null);
+    setStatusBanner(null);
+    const startedAt = performance.now();
+
+    try {
+      const blobId = primaryNode.processedBlobId ?? primaryNode.imageBlobId;
+      const rec = await repository.getBlob(blobId);
+      if (!rec) throw new Error('Primary sprite blob missing.');
+      const bytes = new Uint8Array(await rec.bytes.arrayBuffer());
+      const decoded = await decodePngBytesToRgba(bytes);
+
+      const res = await generateFullAnimationSetFromSprite({
+        sourceSprite: {
+          width: decoded.width,
+          height: decoded.height,
+          data: decoded.rgba,
+        },
+        artBible: activeProject.artBible,
+        providerConfig: provider,
+      });
+
+      recordCostLedgerEntry({
+        projectId: activeProject.id,
+        task: 'sprite-inpaint',
+        providerId: provider.id,
+        modelId: provider.modelId,
+        estimatedUsd: estUsd,
+        actualUsd: provider.kind === 'mock' || provider.kind === 'comfyui' ? 0 : estUsd,
+        latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),
+        status: 'completed',
+      });
+
+      await commitFullAnimationSetToDb(db, activeProject, entity, primaryNode, res);
+      await Promise.all([refreshSpriteNodes(activeProject.id), refreshEntities(activeProject.id)]);
+      setAnimSetReport(res);
+      setStatusBanner(
+        `Generated ${res.clips.length} clips (${res.totalFrames} frames) for "${entity.displayName}" via ${res.providerLabel}.`,
+      );
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : '7-clip animation generation failed.');
+    } finally {
+      setGeneratingAnimSetId(null);
+    }
+  };
+
   return (
     <div
       data-testid="entity-hub-view"
@@ -361,6 +437,16 @@ export function EntityHubView() {
       {errorBanner && (
         <div className="rounded-md border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
           {errorBanner}
+        </div>
+      )}
+
+      {animSetReport && (
+        <div
+          data-testid="entity-animset-report"
+          className="rounded-md border border-indigo-500/35 bg-indigo-950/30 px-3 py-2 font-mono text-[11px] text-indigo-100"
+        >
+          7-Clip Set: {animSetReport.clips.map((c) => `${c.name}(${c.frameCount}f)`).join(', ')} ·{' '}
+          {animSetReport.providerLabel} · Loop seams ok={String(animSetReport.allCoherent)}
         </div>
       )}
 
@@ -539,6 +625,18 @@ export function EntityHubView() {
                       >
                         <Sun className="h-3 w-3" />
                         Lighting
+                      </button>
+                    )}
+                    {primaryNode && (
+                      <button
+                        type="button"
+                        data-testid={`entity-animset-${entity.slug}`}
+                        disabled={generatingAnimSetId === entity.id}
+                        onClick={() => void handleGenerate7ClipAnimSet(entity, primaryNode)}
+                        className="inline-flex items-center gap-1 rounded border border-indigo-500/40 bg-indigo-500/15 px-2.5 py-1 text-[11px] font-medium text-indigo-200 hover:bg-indigo-500/25 disabled:opacity-50"
+                      >
+                        <Film className="h-3 w-3" />
+                        {generatingAnimSetId === entity.id ? 'Generating 7...' : '7-Clip Anim Set'}
                       </button>
                     )}
                   </div>

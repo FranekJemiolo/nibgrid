@@ -132,6 +132,8 @@ export function generateCanvasTextureTres(
 interface PreparedSpriteAsset {
   readonly spriteNodeId?: string;
   readonly textureResPath: string;
+  readonly widthPx?: number;
+  readonly heightPx?: number;
 }
 
 /**
@@ -145,6 +147,14 @@ export function assembleGodotEntityFiles(input: EntityAssemblyInput): readonly V
   const baseDir = `${cleanSubpath}/${slug}`;
   const resDir = `res://${baseDir}`;
   const textureFilter = input.isPixelArt ? 1 : 2;
+
+  const readPngDims = (bytes: Uint8Array): { width: number; height: number } | null => {
+    if (bytes.length < 24 || bytes[0] !== 137 || bytes[1] !== 80) return null;
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const w = view.getUint32(16, false);
+    const h = view.getUint32(20, false);
+    return w > 0 && h > 0 ? { width: w, height: h } : null;
+  };
 
   const files: VirtualSyncFile[] = [];
   const preparedSprites: PreparedSpriteAsset[] = [];
@@ -216,9 +226,19 @@ export function assembleGodotEntityFiles(input: EntityAssemblyInput): readonly V
         relativePath: canvasRel,
         content: generateCanvasTextureTres(diffuseRes, normalRes, input.isPixelArt),
       });
-      preparedSprites.push({ spriteNodeId: sprite.spriteNodeId, textureResPath: canvasRes });
+      const dims = readPngDims(sprite.bytes);
+      preparedSprites.push({
+        spriteNodeId: sprite.spriteNodeId,
+        textureResPath: canvasRes,
+        ...(dims ? { widthPx: dims.width, heightPx: dims.height } : {}),
+      });
     } else {
-      preparedSprites.push({ spriteNodeId: sprite.spriteNodeId, textureResPath: diffuseRes });
+      const dims = readPngDims(sprite.bytes);
+      preparedSprites.push({
+        spriteNodeId: sprite.spriteNodeId,
+        textureResPath: diffuseRes,
+        ...(dims ? { widthPx: dims.width, heightPx: dims.height } : {}),
+      });
     }
   }
 
@@ -239,6 +259,7 @@ export function assembleGodotEntityFiles(input: EntityAssemblyInput): readonly V
           spriteNodeId: c.spriteNodeId,
           fps: Number.isFinite(c.fps) && c.fps > 0 ? c.fps : 8,
           loop: Boolean(c.loop),
+          frameCount: c.frameCount,
           frameAudioTriggers: c.frameAudioTriggers,
         }))
       : [
@@ -247,15 +268,16 @@ export function assembleGodotEntityFiles(input: EntityAssemblyInput): readonly V
             spriteNodeId: input.entity.primarySpriteNodeId,
             fps: 8,
             loop: true,
+            frameCount: undefined as number | undefined,
             frameAudioTriggers: undefined,
           },
         ];
 
-  const resolveTextureResForClip = (spriteNodeId: string, clipIdx: number): string | null => {
+  const resolveSpriteForClip = (spriteNodeId: string, clipIdx: number) => {
     const byNode = preparedSprites.find((s) => s.spriteNodeId === spriteNodeId);
-    if (byNode) return byNode.textureResPath;
-    if (preparedSprites[clipIdx]) return preparedSprites[clipIdx]!.textureResPath;
-    return preparedSprites[0]?.textureResPath ?? null;
+    if (byNode) return byNode;
+    if (preparedSprites[clipIdx]) return preparedSprites[clipIdx]!;
+    return preparedSprites[0] ?? null;
   };
 
   // 1. Emit <slug>_frames.tres (SpriteFrames)
@@ -263,6 +285,7 @@ export function assembleGodotEntityFiles(input: EntityAssemblyInput): readonly V
   const framesRes = `${resDir}/${slug}_frames.tres`;
   const frameExtIds = new Map<string, string>();
   const frameExtLines: string[] = [];
+  const frameSubResources: string[] = [];
   let nextFramesExt = 1;
   for (const sprite of preparedSprites) {
     if (!frameExtIds.has(sprite.textureResPath)) {
@@ -275,18 +298,49 @@ export function assembleGodotEntityFiles(input: EntityAssemblyInput): readonly V
   }
 
   const animationsBlocks = effectiveClips.map((clip, idx) => {
-    const texRes = resolveTextureResForClip(clip.spriteNodeId, idx);
+    const spriteMeta = resolveSpriteForClip(clip.spriteNodeId, idx);
+    const texRes = spriteMeta?.textureResPath ?? null;
     const extId = texRes ? frameExtIds.get(texRes) : undefined;
-    const framesArray = extId ? `{\n"duration": 1.0,\n"texture": ExtResource("${extId}")\n}` : '';
+    let framesArray = '';
+
+    if (extId) {
+      const requestedFrames = clip.frameCount ?? 1;
+      if (
+        requestedFrames > 1 &&
+        spriteMeta?.widthPx &&
+        spriteMeta?.heightPx &&
+        spriteMeta.widthPx >= requestedFrames * 8
+      ) {
+        const frameW = Math.floor(spriteMeta.widthPx / requestedFrames);
+        const frameH = spriteMeta.heightPx;
+        const atlasEntries: string[] = [];
+        for (let f = 0; f < requestedFrames; f++) {
+          const atlasId = `Atlas_${clip.name}_${f}`;
+          frameSubResources.push(
+            [
+              `[sub_resource type="AtlasTexture" id="${atlasId}"]`,
+              `atlas = ExtResource("${extId}")`,
+              `region = Rect2(${f * frameW}, 0, ${frameW}, ${frameH})`,
+            ].join('\n'),
+          );
+          atlasEntries.push(`{\n"duration": 1.0,\n"texture": SubResource("${atlasId}")\n}`);
+        }
+        framesArray = atlasEntries.join(', ');
+      } else {
+        framesArray = `{\n"duration": 1.0,\n"texture": ExtResource("${extId}")\n}`;
+      }
+    }
+
     return `{\n"frames": [${framesArray}],\n"loop": ${clip.loop ? 'true' : 'false'},\n"name": &"${clip.name}",\n"speed": ${clip.fps.toFixed(1)}\n}`;
   });
 
-  const framesLoadSteps = 1 + frameExtLines.length;
+  const framesLoadSteps = 1 + frameExtLines.length + frameSubResources.length;
   const framesTres = [
     `[gd_resource type="SpriteFrames" load_steps=${framesLoadSteps} format=3]`,
     '',
     ...frameExtLines,
     ...(frameExtLines.length > 0 ? [''] : []),
+    ...frameSubResources.map((s) => `${s}\n`),
     '[resource]',
     `animations = [${animationsBlocks.join(', ')}]`,
     '',

@@ -7,7 +7,11 @@ import {
   type Project,
   type SpriteNode,
 } from '../domain/schemas';
-import { encodeRgbaToPngBytes } from '../processing/png';
+import { decodePngBytesToRgba, encodeRgbaToPngBytes } from '../processing/png';
+import {
+  commitFullAnimationSetToDb,
+  generateFullAnimationSetFromSprite,
+} from '../providers/animationSetGenerator';
 import { synthesizeProceduralSprite } from '../processing/proceduralSprite';
 import {
   createSliceJobRecord,
@@ -173,12 +177,31 @@ export async function seedCrimsonWhiskerDemoProject(
     },
   });
   await repo.saveSpriteNode(redCatNode);
-  await commitZeroTouchAssetToDb(database, refreshedProject, redCatNode, {
+  const committedHero = await commitZeroTouchAssetToDb(database, refreshedProject, redCatNode, {
     slug: 'red_cat_hero',
     displayName: 'Red Cat Hero',
     assetClass: 'character',
     bodyType: 'CharacterBody2D',
   });
+
+  // Milestone 81: Synthesize all 7 standard animation clips (idle, run, jump, fall, attack, hurt, death)
+  const decodedHero = await decodePngBytesToRgba(heroBytes);
+  const animSet = await generateFullAnimationSetFromSprite({
+    sourceSprite: {
+      width: decodedHero.width,
+      height: decodedHero.height,
+      data: decodedHero.rgba,
+    },
+    artBible: refreshedProject.artBible,
+    providerConfig: mockProvider,
+  });
+  await commitFullAnimationSetToDb(
+    database,
+    refreshedProject,
+    committedHero.entity,
+    committedHero.spriteNode,
+    animSet,
+  );
 
   // Enrich GameDataRegistry with Plasma Lightsaber & lunar bots
   const baseData =

@@ -277,11 +277,41 @@ export function assembleGodotGameKitFiles(input: AssembleGameKitInput): VirtualS
           ? 'res://scripts/runtime/NpcController.gd'
           : 'res://scripts/runtime/EnemyAiController.gd';
     const resolvedAssets = input.resolvedEntityAssets?.[slug];
+    let spriteFramesResPath = resolvedAssets?.spriteFramesResPath;
+    if (!spriteFramesResPath && inferredRole === 'player') {
+      const texRes = resolvedAssets?.canvasTextureResPath ?? resolvedAssets?.spriteResPath;
+      const fallbackClipNames = ['idle', 'run', 'jump', 'fall', 'attack', 'hurt', 'death'];
+      const extBlock = texRes
+        ? [`[ext_resource type="Texture2D" path="${texRes}" id="1_tex"]\n`]
+        : [];
+      const blocks = fallbackClipNames.map((name) => {
+        const frameEntry = texRes ? '{\n"duration": 1.0,\n"texture": ExtResource("1_tex")\n}' : '';
+        const loopStr = name === 'idle' || name === 'run' || name === 'fall' ? 'true' : 'false';
+        return `{\n"frames": [${frameEntry}],\n"loop": ${loopStr},\n"name": &"${name}",\n"speed": 10.0\n}`;
+      });
+      const fallbackRel = `${subpath}/${slug}/${slug}_frames.tres`;
+      files.push({
+        relativePath: fallbackRel,
+        content: [
+          `[gd_resource type="SpriteFrames" load_steps=${texRes ? 2 : 1} format=3]`,
+          '',
+          ...extBlock,
+          '[resource]',
+          `animations = [${blocks.join(', ')}]`,
+          '',
+        ].join('\n'),
+      });
+      spriteFramesResPath = `res://${fallbackRel}`;
+    }
+
     const clips =
       'clips' in ent && Array.isArray(ent.clips) && ent.clips.length > 0
         ? ent.clips.map((c) => ({
             name: String(c.name || 'idle'),
-            frameCount: 4,
+            frameCount:
+              'frameCount' in c && typeof c.frameCount === 'number' && Number.isFinite(c.frameCount)
+                ? c.frameCount
+                : 4,
             fps: typeof c.fps === 'number' && Number.isFinite(c.fps) ? c.fps : 8,
             loop: Boolean(c.loop),
           }))
@@ -301,6 +331,7 @@ export function assembleGodotGameKitFiles(input: AssembleGameKitInput): VirtualS
       ...(resolvedAssets?.canvasTextureResPath
         ? { canvasTextureResPath: resolvedAssets.canvasTextureResPath }
         : {}),
+      ...(spriteFramesResPath ? { spriteFramesResPath } : {}),
       ...(resolvedAssets?.shaderMatResPath
         ? { shaderMatResPath: resolvedAssets.shaderMatResPath }
         : {}),

@@ -1131,4 +1131,29 @@
 - `npm run build:ext`: passed.
 - `npm run export:demo-godot -- /tmp/crimson-whisker-godot`: passed (`142` files, `113` checked references, `0` broken references).
 
+---
+
+## Milestone 81 (2026-12-03): Full 7-Clip Animation Sets From One Sprite
+
+### Architectural Decisions & Trade-Offs
+
+- **7-Clip OpenPose Presets, Inverse MLS Puppet-Warp Fallback & Loop Coherence (`src/processing/posePresets.ts`, `src/processing/animationSetCore.ts`):** Extended `PoseCyclePresetId` across all 7 standard gameplay clips (`idle` 4f/6fps loop, `run` 6f/12fps loop, `jump` 4f/10fps, `fall` 3f/10fps loop, `attack` 5f/14fps, `hurt` 3f/12fps, `death` 4f/8fps). Implemented `warpSpriteFrameWithPoseMls()` using `solveMlsMesh` on a 9×9 inverse grid (`deformedPins -> restPins`) as a crisp `$0.00` offline fallback that retains character silhouette and locked palette, alongside `computeFrameDeltaMetric()` and `evaluateClipCoherence()` loop-seam checks (`loopSeamDelta <= 0.25`).
+- **Per-Frame ComfyUI ControlNet Conditioning & Studio UI (`src/providers/animationSetGenerator.ts`, `src/ui/entities/EntityHubView.tsx`):** Implemented `generateFullAnimationSetFromSprite()` routed via `getProviderForTask('sprite-inpaint')` in **Entity Hub** (`7-Clip Anim Set`). When routed to ComfyUI, it uploads the golden reference once and uploads + submits distinct OpenPose conditioning PNGs (`ControlNetLoader` + `ControlNetApply`) for every frame (`29` frames total); otherwise it synthesizes all 7 strips via MLS fallback and persists them into Dexie via `commitFullAnimationSetToDb()`.
+- **Multi-Frame `SpriteFrames` `.tres`, `AnimatedSprite2D` Prefabs & Headless Bot Checks (`src/domain/entitySchema.ts`, `src/export/godotPrefabAssembler.ts`, `src/export/godotProjectCompiler.ts`, `src/export/godotPrefabBuilder.ts`, `src/export/godotPluginExporter.ts`, `src/export/godotRuntimeScripts.ts`, `src/sync/demoProjectSeeder.ts`, `src/export/godotBotPlaytesterExporter.ts`, `.github/workflows/ci.yml`):** Emits `AtlasTexture` sub-resources per horizontal strip frame in `<slug>_frames.tres` (`38 load_steps` on `red_cat_hero_frames.tres`), mounts `AnimatedSprite2D` on `<slug>_prefab.tscn`, drives all 7 states in `PlayerController.gd`, seeds the Crimson Whisker hero with all 7 animations, and verifies `playerAnimationsVerified === true` & `playerAnimationCount >= 7` in `run_bot.gd` CI checks.
+
+### Verification Results
+
+- `grep -rn "?key=" src packages --include="*.ts" --include="*.tsx"`: `0` matches.
+- `npm run format:check`: passed.
+- `npm run typecheck`: passed (`tsc --noEmit`, 0 errors).
+- `npm run lint`: passed (`eslint .`, 0 errors).
+- `npm run verify:parity`: passed (`verify-parity` `ok: true`, `tabCount: 21`, `studioToolCount: 13`, `mcpToolCount: 14`; `verify-routing` `ok: true`, `scannedFiles: 269`, `violations: []`).
+- `npm run test:unit`: passed (`112` test files, `389/389` tests passed, including `tests/unit/m81-animation-set.test.ts`).
+- `python3 -m unittest tests/unit/test_nibgrid_bridge.py -v`: passed (`6/6` tests).
+- `npm run test:e2e`: passed (`89/89` Chromium Playwright tests passed, including `tests/e2e/m81-animation-set-e2e.spec.ts`).
+- `VITE_BASE_PATH=/nibgrid/ npm run build`: passed.
+- `npm run build:ext`: passed.
+- `npm run export:demo-godot -- /tmp/crimson-whisker-godot`: passed (`167` files, `131` checked references, `0` broken references).
+
+
 

@@ -23,6 +23,8 @@ export interface ResolvedEntityGameKitAssets {
   readonly spriteResPath?: string;
   readonly canvasTextureResPath?: string;
   readonly shaderMatResPath?: string;
+  readonly spriteFramesResPath?: string;
+  readonly animationLibraryResPath?: string;
   readonly audioResPath?: string;
 }
 
@@ -186,10 +188,20 @@ export function resolveEntityGameKitAssets(
 
   const audioPath = scoped.find((p) => p.endsWith('.wav'));
 
+  const preferredFrames = `${baseDir}/${slug}_frames.tres`;
+  const framesPath =
+    scoped.find((p) => p === preferredFrames) ?? scoped.find((p) => p.endsWith('_frames.tres'));
+
+  const preferredAnims = `${baseDir}/${slug}_anims.tres`;
+  const animsPath =
+    scoped.find((p) => p === preferredAnims) ?? scoped.find((p) => p.endsWith('_anims.tres'));
+
   return {
     ...(spritePath ? { spriteResPath: `res://${spritePath}` } : {}),
     ...(canvasPath ? { canvasTextureResPath: `res://${canvasPath}` } : {}),
     ...(shaderMatPath ? { shaderMatResPath: `res://${shaderMatPath}` } : {}),
+    ...(framesPath ? { spriteFramesResPath: `res://${framesPath}` } : {}),
+    ...(animsPath ? { animationLibraryResPath: `res://${animsPath}` } : {}),
     ...(audioPath ? { audioResPath: `res://${audioPath}` } : {}),
   };
 }

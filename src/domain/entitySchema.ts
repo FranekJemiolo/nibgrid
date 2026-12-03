@@ -16,6 +16,7 @@ export const EntityAnimationClipSchema = z.object({
   spriteNodeId: z.string().min(1),
   fps: z.number().min(1).max(60).default(8),
   loop: z.boolean().default(true),
+  frameCount: z.number().int().min(1).max(32).optional(),
   frameAudioTriggers: z.record(z.string().regex(/^\d+$/), z.string().min(1)).optional(),
 });
 export type EntityAnimationClip = z.infer<typeof EntityAnimationClipSchema>;

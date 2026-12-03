@@ -1,6 +1,7 @@
 import type { PoseClipDefinition, PoseFrameJoints, PoseKeyframe, Vec2 } from './poseRigCore';
 
-export type PoseCyclePresetId = 'run_6f' | 'melee_slash_5f' | 'jump_4f' | 'idle_4f';
+export type PoseCyclePresetId =
+  'run_6f' | 'melee_slash_5f' | 'jump_4f' | 'idle_4f' | 'fall_3f' | 'hurt_3f' | 'death_4f';
 
 export interface PoseCyclePresetSpec {
   readonly id: PoseCyclePresetId;
@@ -348,6 +349,111 @@ const IDLE_4F_FRAMES: readonly PoseKeyframe[] = [
   }),
 ];
 
+const FALL_3F_FRAMES: readonly PoseKeyframe[] = [
+  makeFrame('fall-0', {
+    head: { x: 0.5, y: 0.22 },
+    neck: { x: 0.5, y: 0.33 },
+    pelvis: { x: 0.5, y: 0.55 },
+    r_elbow: { x: 0.35, y: 0.31 },
+    r_wrist: { x: 0.28, y: 0.24 },
+    l_elbow: { x: 0.65, y: 0.31 },
+    l_wrist: { x: 0.72, y: 0.24 },
+    r_knee: { x: 0.43, y: 0.69 },
+    r_ankle: { x: 0.41, y: 0.85 },
+    l_knee: { x: 0.57, y: 0.71 },
+    l_ankle: { x: 0.59, y: 0.86 },
+  }),
+  makeFrame('fall-1', {
+    head: { x: 0.5, y: 0.235 },
+    neck: { x: 0.5, y: 0.345 },
+    pelvis: { x: 0.5, y: 0.565 },
+    r_elbow: { x: 0.34, y: 0.29 },
+    r_wrist: { x: 0.27, y: 0.21 },
+    l_elbow: { x: 0.66, y: 0.29 },
+    l_wrist: { x: 0.73, y: 0.21 },
+    r_knee: { x: 0.42, y: 0.7 },
+    r_ankle: { x: 0.4, y: 0.87 },
+    l_knee: { x: 0.58, y: 0.68 },
+    l_ankle: { x: 0.6, y: 0.84 },
+  }),
+  makeFrame('fall-2', {
+    head: { x: 0.5, y: 0.225 },
+    neck: { x: 0.5, y: 0.335 },
+    pelvis: { x: 0.5, y: 0.555 },
+    r_elbow: { x: 0.35, y: 0.3 },
+    r_wrist: { x: 0.28, y: 0.23 },
+    l_elbow: { x: 0.65, y: 0.3 },
+    l_wrist: { x: 0.72, y: 0.23 },
+    r_knee: { x: 0.43, y: 0.69 },
+    r_ankle: { x: 0.41, y: 0.86 },
+    l_knee: { x: 0.57, y: 0.7 },
+    l_ankle: { x: 0.59, y: 0.85 },
+  }),
+];
+
+const HURT_3F_FRAMES: readonly PoseKeyframe[] = [
+  makeFrame('hurt-0', {
+    head: { x: 0.46, y: 0.21 },
+    neck: { x: 0.47, y: 0.32 },
+    pelvis: { x: 0.49, y: 0.55 },
+    r_elbow: { x: 0.34, y: 0.44 },
+    r_wrist: { x: 0.31, y: 0.51 },
+    l_elbow: { x: 0.61, y: 0.41 },
+    l_wrist: { x: 0.67, y: 0.36 },
+  }),
+  makeFrame('hurt-1', {
+    head: { x: 0.43, y: 0.23 },
+    neck: { x: 0.45, y: 0.34 },
+    pelvis: { x: 0.48, y: 0.57 },
+    r_elbow: { x: 0.32, y: 0.46 },
+    r_wrist: { x: 0.28, y: 0.54 },
+    l_elbow: { x: 0.6, y: 0.44 },
+    l_wrist: { x: 0.66, y: 0.4 },
+  }),
+  makeFrame('hurt-2', {
+    head: { x: 0.48, y: 0.21 },
+    neck: { x: 0.49, y: 0.32 },
+    pelvis: { x: 0.5, y: 0.55 },
+  }),
+];
+
+const DEATH_4F_FRAMES: readonly PoseKeyframe[] = [
+  makeFrame('death-0', {
+    head: { x: 0.46, y: 0.24 },
+    neck: { x: 0.47, y: 0.35 },
+    pelvis: { x: 0.49, y: 0.57 },
+  }),
+  makeFrame('death-1', {
+    head: { x: 0.39, y: 0.36 },
+    neck: { x: 0.43, y: 0.45 },
+    pelvis: { x: 0.49, y: 0.64 },
+    r_knee: { x: 0.45, y: 0.77 },
+    l_knee: { x: 0.57, y: 0.76 },
+  }),
+  makeFrame('death-2', {
+    head: { x: 0.31, y: 0.55 },
+    neck: { x: 0.38, y: 0.61 },
+    pelvis: { x: 0.49, y: 0.72 },
+    r_knee: { x: 0.6, y: 0.78 },
+    r_ankle: { x: 0.72, y: 0.85 },
+    l_knee: { x: 0.62, y: 0.8 },
+    l_ankle: { x: 0.74, y: 0.86 },
+  }),
+  makeFrame('death-3', {
+    head: { x: 0.24, y: 0.74 },
+    neck: { x: 0.33, y: 0.77 },
+    pelvis: { x: 0.48, y: 0.8 },
+    r_elbow: { x: 0.36, y: 0.83 },
+    r_wrist: { x: 0.29, y: 0.86 },
+    l_elbow: { x: 0.44, y: 0.82 },
+    l_wrist: { x: 0.52, y: 0.86 },
+    r_knee: { x: 0.63, y: 0.82 },
+    r_ankle: { x: 0.77, y: 0.86 },
+    l_knee: { x: 0.65, y: 0.83 },
+    l_ankle: { x: 0.79, y: 0.87 },
+  }),
+];
+
 export const POSE_CYCLE_PRESETS: Readonly<Record<PoseCyclePresetId, PoseCyclePresetSpec>> = {
   run_6f: {
     id: 'run_6f',
@@ -384,6 +490,33 @@ export const POSE_CYCLE_PRESETS: Readonly<Record<PoseCyclePresetId, PoseCyclePre
     loop: true,
     description: '4-frame breathing stance with subtle weight drop',
     frames: IDLE_4F_FRAMES,
+  },
+  fall_3f: {
+    id: 'fall_3f',
+    label: 'Airborne Fall (3f)',
+    slug: 'fall',
+    fps: 10,
+    loop: true,
+    description: '3-frame airborne descent loop with braced knees',
+    frames: FALL_3F_FRAMES,
+  },
+  hurt_3f: {
+    id: 'hurt_3f',
+    label: 'Hurt Recoil (3f)',
+    slug: 'hurt',
+    fps: 12,
+    loop: false,
+    description: '3-frame stagger knockback flinch',
+    frames: HURT_3F_FRAMES,
+  },
+  death_4f: {
+    id: 'death_4f',
+    label: 'Defeat Collapse (4f)',
+    slug: 'death',
+    fps: 8,
+    loop: false,
+    description: '4-frame collapse and ground rest sequence',
+    frames: DEATH_4F_FRAMES,
   },
 };
 
