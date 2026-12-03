@@ -96,3 +96,46 @@ jobs:
           /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64 --headless --path /tmp/crimson-whisker-godot --script res://addons/nibgrid_autotest/run_bot.gd
           node -e "const fs = require('fs'); const r = JSON.parse(fs.readFileSync('/tmp/crimson-whisker-godot/playtest_report.json', 'utf8')); console.log(JSON.stringify(r, null, 2)); if (!r.ok || r.scriptsVerified < 10 || r.roomsChecked < 1 || !r.saveLoadVerified) process.exit(1);"
 
+  godot-link-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Export Crimson Whisker Godot 4 demo
+        run: npm run export:demo-godot -- /tmp/crimson-whisker-godot
+
+      - name: Cache Godot 4.3-stable headless Linux binary
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: /tmp/godot-bin
+          key: godot-4.3-stable-linux-x86_64
+
+      - name: Download Godot 4.3-stable headless binary
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /tmp/godot-bin
+          curl -sSL -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot-bin
+          chmod +x /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64
+
+      - name: Import exported project cleanly before Live Link test
+        run: |
+          /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64 --headless --path /tmp/crimson-whisker-godot --import --quit
+
+      - name: Run Live Godot Link WebSocket smoke test (M77)
+        run: |
+          node --experimental-strip-types scripts/smoke-godot-link.ts /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64 /tmp/crimson-whisker-godot
+
+

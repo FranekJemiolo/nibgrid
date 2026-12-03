@@ -141,7 +141,7 @@ export function exportProjectGodot(opts: {
       : ['window/stretch/mode="canvas_items"']),
     '',
     '[editor_plugins]',
-    'enabled=PackedStringArray("res://addons/nibgrid_sync/plugin.cfg")',
+    'enabled=PackedStringArray("res://addons/nibgrid_sync/plugin.cfg", "res://addons/nibgrid_link/plugin.cfg")',
     '',
     '[input]',
     ...inputActions.map(

@@ -1032,3 +1032,28 @@
 - `VITE_BASE_PATH=/nibgrid/ npm run build`: passed.
 - `npm run build:ext`: passed.
 - `npm run export:demo-godot -- /tmp/crimson-whisker-godot`: passed (`137` files, `112` checked references, `0` broken references).
+
+---
+
+## Milestone 77 (2026-12-03): Live Godot Link (Versioned WebSocket Protocol, `addons/nibgrid_link` EditorPlugin & CI Smoke)
+
+### Architectural Decisions & Trade-Offs
+
+- **Versioned Zod Protocol & GDScript Constant Codegen (`src/sync/liveLinkProtocol.ts`):** Defined version `1` WebSocket JSON messages (`hello`, `ping`, `push_files`, `run_scene`, `stop` and typed `hello_ack`, `pong`, `push_files_ack`, `run_scene_ack`, `stop_ack`, `error`) with strict `VERSION_MISMATCH` and `UNSAFE_PATH` path-traversal rejection plus `generateLiveLinkProtocolGd()` emitting matching `NibgridLinkProtocol` GDScript constants directly from TypeScript.
+- **`addons/nibgrid_link` Godot 4.3+ EditorPlugin & Headless Bridge (`src/export/godotLiveLinkExporter.ts`, `src/export/godotPluginExporter.ts`, `src/export/godotGameKitExporter.ts`):** Emits `plugin.cfg`, `protocol_constants.gd`, `link_server.gd` (bound strictly to `127.0.0.1` with `16 MB` WebSocket buffers for large PNGs, mandatory pairing token enforcement before any write, `ResourceFilesystem` re-imports / headless PNG verification, and `play_custom_scene`/`stop_playing_scene` support), `nibgrid_link.gd` (skipping bind cleanly during `--headless` runs), and `headless_server.gd` (`SceneTree` runner for CI).
+- **FSAA-Free Live Link Client & Ship UI (`src/sync/liveLinkClient.ts`, `src/ui/export/ShipToGodotPanel.tsx`):** Implemented `LiveGodotLinkClient` (redacting pairing tokens in errors and working identically across Chromium PWA, Electron desktop, and VS Code webview without File System Access API permissions) and added `live-link-panel` controls (**Push GameKit via Live Link**, **Run Scene (F5)**, **Stop**) inside **Ship to Godot**.
+- **Real Godot 4.3 Headless WebSocket CI Smoke (`scripts/smoke-godot-link.ts`, `.github/workflows/ci.yml`):** Added `godot-link-smoke` job verifying invalid-token rejection (`UNAUTHORIZED`, `0` files written), `< 1 s` push/import of a `>= 512 KB` PNG + `.tscn`, `run_scene` -> `started`, and `stop` -> `stopped` against real Godot `4.3-stable`.
+
+### Verification Results
+
+- `grep -rn "?key=" src packages --include="*.ts" --include="*.tsx"`: `0` matches.
+- `npm run format:check`: passed.
+- `npm run typecheck`: passed (`tsc --noEmit`, 0 errors).
+- `npm run lint`: passed (`eslint .`, 0 errors).
+- `npm run verify:parity`: passed (`verify-parity` `ok: true`, `tabCount: 21`, `studioToolCount: 13`, `mcpToolCount: 14`; `verify-routing` `ok: true`, `scannedFiles: 262`, `violations: []`).
+- `npm run test:unit`: passed (`108` test files, `375/375` tests passed, including `tests/unit/m77-link-protocol.test.ts`).
+- `python3 -m unittest tests/unit/test_nibgrid_bridge.py -v`: passed (`6/6` tests).
+- `npm run test:e2e`: passed (`85/85` Chromium Playwright tests passed, including `tests/e2e/m77-live-link-e2e.spec.ts` verifying bad-token rejection and FSAA-denied GameKit push + scene run/stop).
+- `VITE_BASE_PATH=/nibgrid/ npm run build`: passed.
+- `npm run build:ext`: passed.
+- `npm run export:demo-godot -- /tmp/crimson-whisker-godot`: passed (`142` files, `113` checked references, `0` broken references).

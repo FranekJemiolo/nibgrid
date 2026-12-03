@@ -12,6 +12,7 @@ import { exportGameKitRuntimeScripts } from './godotRuntimeScripts';
 import { assembleGodotMechanicsFiles } from './godotMechanicsExporter';
 import { assembleGodotSystemsFiles } from './godotSystemsExporter';
 import { exportGodotBotPlaytesterGd } from './godotBotPlaytesterExporter';
+import { exportNibgridLinkPlugin } from './godotLiveLinkExporter';
 import type { GameDesignSpec } from '../domain/gameDesignSpec';
 import {
   exportComposableEntityTscn,
@@ -311,6 +312,10 @@ export function assembleGodotGameKitFiles(input: AssembleGameKitInput): VirtualS
     relativePath: 'addons/nibgrid_sync/nibgrid_sync.gd',
     content: plugin.pluginGd,
   });
+
+  for (const linkFile of exportNibgridLinkPlugin()) {
+    files.push(linkFile);
+  }
 
   const manifestPaths = Array.from(
     new Set([

@@ -6,11 +6,15 @@ import {
   FileArchive,
   FolderSync,
   Gamepad2,
+  Link2,
+  Play,
   Plug,
   Rocket,
   ShieldAlert,
   Sparkles,
+  Square,
   Terminal,
+  Upload,
 } from 'lucide-react';
 import { db, repository } from '../../db/database';
 import { GAMEKIT_TEMPLATES, type GameKitTemplateId } from '../../export/godotGameKitExporter';
@@ -37,6 +41,8 @@ import {
   syncFilesToGodotDirectory,
 } from '../../sync/fsaaSyncEngine';
 import { runAndCommitSelfHealingPreFlight } from '../../sync/selfHealingCommit';
+import { LiveGodotLinkClient, type LiveLinkConnectionState } from '../../sync/liveLinkClient';
+import { LIVE_LINK_DEFAULT_URL } from '../../sync/liveLinkProtocol';
 import { FixItCardList } from '../audit/FixItCardList';
 import { buildFixItCards } from '../audit/fixItEngine';
 import { ContextualInspector } from '../layout/ContextualInspector';
@@ -102,6 +108,19 @@ export function ShipToGodotPanel() {
   const [isAuditing, setIsAuditing] = useState(false);
   const deltaFileInputRef = useRef<HTMLInputElement | null>(null);
   const playtestReportInputRef = useRef<HTMLInputElement | null>(null);
+  const liveLinkClientRef = useRef<LiveGodotLinkClient | null>(null);
+  const [liveLinkUrl, setLiveLinkUrl] = useState<string>(LIVE_LINK_DEFAULT_URL);
+  const [liveLinkToken, setLiveLinkToken] = useState('');
+  const [liveLinkState, setLiveLinkState] = useState<LiveLinkConnectionState>('disconnected');
+  const [liveLinkBusy, setLiveLinkBusy] = useState(false);
+  const [liveLinkStatus, setLiveLinkStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      liveLinkClientRef.current?.disconnect();
+      liveLinkClientRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     if (!activeProject) {
@@ -297,6 +316,84 @@ export function ShipToGodotPanel() {
     }
     setCopiedCli(true);
     window.setTimeout(() => setCopiedCli(false), 1800);
+  };
+
+  const handleToggleLiveLinkConnect = async () => {
+    if (liveLinkBusy) return;
+    if (liveLinkState === 'connected' && liveLinkClientRef.current) {
+      liveLinkClientRef.current.disconnect();
+      setLiveLinkState('disconnected');
+      setLiveLinkStatus('Disconnected from Godot Live Link.');
+      return;
+    }
+    setLiveLinkBusy(true);
+    setLiveLinkState('connecting');
+    setLiveLinkStatus(null);
+    const client = liveLinkClientRef.current ?? new LiveGodotLinkClient();
+    liveLinkClientRef.current = client;
+    try {
+      const ack = await client.connect({ url: liveLinkUrl, token: liveLinkToken });
+      setLiveLinkState('connected');
+      setLiveLinkStatus(
+        `Connected to Godot ${ack.godotVersion} (${ack.projectName || 'Project'}${ack.headless ? ', headless' : ''}).`,
+      );
+    } catch (err) {
+      setLiveLinkState('error');
+      setLiveLinkStatus(err instanceof Error ? err.message : 'Live Link handshake failed.');
+    } finally {
+      setLiveLinkBusy(false);
+    }
+  };
+
+  const handleLiveLinkPushGameKit = async () => {
+    if (!activeProject || liveLinkBusy || !liveLinkClientRef.current) return;
+    setLiveLinkBusy(true);
+    try {
+      const { files, validation } = await collectAndValidateProjectGodotSyncFiles(
+        db,
+        activeProject,
+        entities,
+        spriteNodes,
+        audioAssets,
+        rooms,
+        { gameKitTemplate: selectedTemplate },
+      );
+      setGraphReport(validation);
+      const ack = await liveLinkClientRef.current.pushFiles(files, { triggerImport: true });
+      setLiveLinkStatus(
+        `Pushed ${ack.writtenPaths.length} file(s) via Live Link (${ack.importedCount} imported in ${ack.elapsedMs}ms).`,
+      );
+    } catch (err) {
+      setLiveLinkStatus(err instanceof Error ? err.message : 'Live Link push failed.');
+    } finally {
+      setLiveLinkBusy(false);
+    }
+  };
+
+  const handleLiveLinkRunScene = async () => {
+    if (liveLinkBusy || !liveLinkClientRef.current) return;
+    setLiveLinkBusy(true);
+    try {
+      const ack = await liveLinkClientRef.current.runScene('res://main.tscn');
+      setLiveLinkStatus(`Scene ${ack.sceneResPath}: ${ack.status}.`);
+    } catch (err) {
+      setLiveLinkStatus(err instanceof Error ? err.message : 'Failed starting scene.');
+    } finally {
+      setLiveLinkBusy(false);
+    }
+  };
+
+  const handleLiveLinkStop = async () => {
+    if (liveLinkBusy || !liveLinkClientRef.current) return;
+    setLiveLinkBusy(true);
+    try {
+      const ack = await liveLinkClientRef.current.stop();
+      setLiveLinkStatus(`Scene playback: ${ack.status}.`);
+    } catch (err) {
+      setLiveLinkStatus(err instanceof Error ? err.message : 'Failed stopping scene.');
+    } finally {
+      setLiveLinkBusy(false);
+    }
   };
 
   const handleSync = async (withGameKit: boolean, forceZip = false) => {
@@ -506,6 +603,107 @@ export function ShipToGodotPanel() {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div className="flex flex-col gap-4 lg:col-span-7">
+          {/* M77: Live Godot Link (Token-Paired WebSocket Bridge, No FSAA Required) */}
+          <div
+            data-testid="live-link-panel"
+            className="space-y-2.5 rounded-lg border border-sky-500/35 bg-[var(--bg-surface)] p-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <Link2 className="h-3.5 w-3.5 text-sky-400" />
+                <h3 className="text-xs font-semibold tracking-wider text-slate-200 uppercase">
+                  Live Godot Link (WebSocket · No FSAA Required)
+                </h3>
+              </div>
+              <span
+                data-testid="live-link-status-badge"
+                className={`rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase ${
+                  liveLinkState === 'connected'
+                    ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-300'
+                    : liveLinkState === 'error'
+                      ? 'border-rose-500/45 bg-rose-500/15 text-rose-200'
+                      : 'border-slate-700 bg-slate-900 text-slate-400'
+                }`}
+              >
+                {liveLinkState}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
+              <input
+                type="text"
+                data-testid="live-link-url-input"
+                value={liveLinkUrl}
+                onChange={(e) => setLiveLinkUrl(e.target.value)}
+                placeholder="ws://127.0.0.1:41789"
+                className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-slate-100 sm:col-span-5"
+              />
+              <input
+                type="password"
+                data-testid="live-link-token-input"
+                value={liveLinkToken}
+                onChange={(e) => setLiveLinkToken(e.target.value)}
+                placeholder="Pairing token (from Godot console)"
+                className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-slate-100 sm:col-span-5"
+              />
+              <button
+                type="button"
+                data-testid="live-link-connect-btn"
+                disabled={liveLinkBusy || (liveLinkState !== 'connected' && !liveLinkToken.trim())}
+                onClick={() => void handleToggleLiveLinkConnect()}
+                className="rounded border border-sky-500/45 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-500/25 disabled:opacity-50 sm:col-span-2"
+              >
+                {liveLinkState === 'connected' ? 'Disconnect' : 'Connect'}
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="live-link-push-btn"
+                disabled={liveLinkBusy || liveLinkState !== 'connected'}
+                onClick={() => void handleLiveLinkPushGameKit()}
+                className="inline-flex items-center gap-1.5 rounded bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-500 disabled:opacity-50"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                Push GameKit via Live Link
+              </button>
+              <button
+                type="button"
+                data-testid="live-link-run-btn"
+                disabled={liveLinkBusy || liveLinkState !== 'connected'}
+                onClick={() => void handleLiveLinkRunScene()}
+                className="inline-flex items-center gap-1.5 rounded border border-emerald-500/45 bg-emerald-500/15 px-2.5 py-1.5 text-xs font-medium text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-50"
+              >
+                <Play className="h-3.5 w-3.5" />
+                Run Scene (F5)
+              </button>
+              <button
+                type="button"
+                data-testid="live-link-stop-btn"
+                disabled={liveLinkBusy || liveLinkState !== 'connected'}
+                onClick={() => void handleLiveLinkStop()}
+                className="inline-flex items-center gap-1.5 rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:border-slate-500 disabled:opacity-50"
+              >
+                <Square className="h-3 w-3" />
+                Stop
+              </button>
+            </div>
+
+            {liveLinkStatus && (
+              <p
+                data-testid="live-link-activity-status"
+                className={`rounded border px-2.5 py-1.5 font-mono text-[11px] ${
+                  liveLinkState === 'error'
+                    ? 'border-rose-500/35 bg-rose-950/30 text-rose-200'
+                    : 'border-sky-500/30 bg-sky-950/25 text-sky-200'
+                }`}
+              >
+                {liveLinkStatus}
+              </p>
+            )}
+          </div>
+
           {/* Turnkey GameKit Template Picker */}
           <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3">
             <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold tracking-wider text-slate-300 uppercase">
