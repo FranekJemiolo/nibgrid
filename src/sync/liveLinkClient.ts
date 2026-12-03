@@ -8,8 +8,11 @@ import {
   parseLiveLinkServerMessage,
   type LiveLinkFilePayload,
   type LiveLinkHelloAckSchema,
+  type LiveLinkPropertyChangedEvent,
   type LiveLinkPushFilesAckSchema,
   type LiveLinkRunSceneAckSchema,
+  type LiveLinkScreenshotAck,
+  type LiveLinkScriptErrorEvent,
   type LiveLinkServerMessage,
   type LiveLinkStopAckSchema,
 } from './liveLinkProtocol';
@@ -82,9 +85,27 @@ export class LiveGodotLinkClient {
   private seq = 0;
   private helloAck: LiveLinkHelloAck | null = null;
   private readonly pending = new Map<string, PendingRequest>();
+  private readonly scriptErrorListeners = new Set<(event: LiveLinkScriptErrorEvent) => void>();
+  private readonly propertyChangedListeners = new Set<
+    (event: LiveLinkPropertyChangedEvent) => void
+  >();
 
   constructor(wsFactory: LiveLinkWebSocketFactory = defaultWebSocketFactory) {
     this.wsFactory = wsFactory;
+  }
+
+  onScriptError(listener: (event: LiveLinkScriptErrorEvent) => void): () => void {
+    this.scriptErrorListeners.add(listener);
+    return () => {
+      this.scriptErrorListeners.delete(listener);
+    };
+  }
+
+  onPropertyChanged(listener: (event: LiveLinkPropertyChangedEvent) => void): () => void {
+    this.propertyChangedListeners.add(listener);
+    return () => {
+      this.propertyChangedListeners.delete(listener);
+    };
   }
 
   getConnectionState(): LiveLinkConnectionState {
@@ -266,6 +287,21 @@ export class LiveGodotLinkClient {
       return;
     }
 
+    if (parsed.type === 'script_error') {
+      for (const listener of this.scriptErrorListeners) {
+        listener(parsed);
+      }
+      return;
+    }
+
+    if (parsed.type === 'property_changed') {
+      for (const listener of this.propertyChangedListeners) {
+        listener(parsed);
+      }
+      return;
+    }
+
+    if (!parsed.id) return;
     const entry = this.pending.get(parsed.id);
     if (!entry) return;
     clearTimeout(entry.timer);
@@ -382,6 +418,28 @@ export class LiveGodotLinkClient {
     );
     if (res.type !== 'stop_ack') {
       throw new LiveLinkProtocolError('INVALID_MESSAGE', `Expected stop_ack, received ${res.type}`);
+    }
+    return res;
+  }
+
+  async captureScreenshot(
+    target: 'editor' | 'game' = 'editor',
+    timeoutMs = 10_000,
+  ): Promise<LiveLinkScreenshotAck> {
+    const res = await this.sendRequest(
+      {
+        version: LIVE_LINK_PROTOCOL_VERSION,
+        id: this.nextId(),
+        type: 'capture_screenshot',
+        target,
+      },
+      timeoutMs,
+    );
+    if (res.type !== 'screenshot_ack') {
+      throw new LiveLinkProtocolError(
+        'INVALID_MESSAGE',
+        `Expected screenshot_ack, received ${res.type}`,
+      );
     }
     return res;
   }

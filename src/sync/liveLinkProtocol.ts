@@ -79,12 +79,20 @@ export const LiveLinkStopMessageSchema = z.object({
   type: z.literal('stop'),
 });
 
+export const LiveLinkCaptureScreenshotMessageSchema = z.object({
+  version: z.literal(LIVE_LINK_PROTOCOL_VERSION),
+  id: z.string().min(1),
+  type: z.literal('capture_screenshot'),
+  target: z.enum(['editor', 'game']).default('editor'),
+});
+
 export const LiveLinkClientMessageSchema = z.discriminatedUnion('type', [
   LiveLinkHelloMessageSchema,
   LiveLinkPingMessageSchema,
   LiveLinkPushFilesMessageSchema,
   LiveLinkRunSceneMessageSchema,
   LiveLinkStopMessageSchema,
+  LiveLinkCaptureScreenshotMessageSchema,
 ]);
 export type LiveLinkClientMessage = z.infer<typeof LiveLinkClientMessageSchema>;
 
@@ -132,6 +140,43 @@ export const LiveLinkStopAckSchema = z.object({
   status: z.enum(['stopped', 'idle']),
 });
 
+export const LiveLinkScreenshotAckSchema = z.object({
+  version: z.literal(LIVE_LINK_PROTOCOL_VERSION),
+  id: z.string().min(1),
+  type: z.literal('screenshot_ack'),
+  ok: z.literal(true),
+  target: z.enum(['editor', 'game']),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  pngBase64: z.string().min(1),
+});
+export type LiveLinkScreenshotAck = z.infer<typeof LiveLinkScreenshotAckSchema>;
+
+export const LiveLinkScriptErrorEventSchema = z.object({
+  version: z.literal(LIVE_LINK_PROTOCOL_VERSION),
+  id: z.string().optional(),
+  type: z.literal('script_error'),
+  source: z.enum(['editor', 'runtime']).default('editor'),
+  filePath: z.string().min(1),
+  line: z.number().int().min(1),
+  column: z.number().int().min(0).default(0),
+  message: z.string().min(1),
+  timestampMs: z.number().nonnegative().optional(),
+});
+export type LiveLinkScriptErrorEvent = z.infer<typeof LiveLinkScriptErrorEventSchema>;
+
+export const LiveLinkPropertyChangedEventSchema = z.object({
+  version: z.literal(LIVE_LINK_PROTOCOL_VERSION),
+  id: z.string().optional(),
+  type: z.literal('property_changed'),
+  resourcePath: z.string().min(1),
+  entitySlug: z.string().min(1),
+  propertyName: z.string().min(1),
+  value: z.union([z.number().finite(), z.string(), z.boolean()]),
+  timestampMs: z.number().nonnegative().optional(),
+});
+export type LiveLinkPropertyChangedEvent = z.infer<typeof LiveLinkPropertyChangedEventSchema>;
+
 export const LiveLinkErrorEnvelopeSchema = z.object({
   version: z.literal(LIVE_LINK_PROTOCOL_VERSION),
   id: z.string().optional(),
@@ -146,6 +191,9 @@ export const LiveLinkServerMessageSchema = z.discriminatedUnion('type', [
   LiveLinkPushFilesAckSchema,
   LiveLinkRunSceneAckSchema,
   LiveLinkStopAckSchema,
+  LiveLinkScreenshotAckSchema,
+  LiveLinkScriptErrorEventSchema,
+  LiveLinkPropertyChangedEventSchema,
   LiveLinkErrorEnvelopeSchema,
 ]);
 export type LiveLinkServerMessage = z.infer<typeof LiveLinkServerMessageSchema>;
@@ -267,6 +315,7 @@ export function generateLiveLinkProtocolGd(): string {
     'const MSG_PUSH_FILES: String = "push_files"',
     'const MSG_RUN_SCENE: String = "run_scene"',
     'const MSG_STOP: String = "stop"',
+    'const MSG_CAPTURE_SCREENSHOT: String = "capture_screenshot"',
     '',
     '# Server -> Client message types',
     'const MSG_HELLO_ACK: String = "hello_ack"',
@@ -274,6 +323,9 @@ export function generateLiveLinkProtocolGd(): string {
     'const MSG_PUSH_FILES_ACK: String = "push_files_ack"',
     'const MSG_RUN_SCENE_ACK: String = "run_scene_ack"',
     'const MSG_STOP_ACK: String = "stop_ack"',
+    'const MSG_SCREENSHOT_ACK: String = "screenshot_ack"',
+    'const MSG_SCRIPT_ERROR: String = "script_error"',
+    'const MSG_PROPERTY_CHANGED: String = "property_changed"',
     'const MSG_ERROR: String = "error"',
     '',
     '# Error codes',

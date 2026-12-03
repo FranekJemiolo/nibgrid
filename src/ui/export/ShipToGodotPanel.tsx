@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
   ArrowDownToLine,
+  Camera,
   CheckCircle2,
   Copy,
   FileArchive,
@@ -42,7 +43,11 @@ import {
 } from '../../sync/fsaaSyncEngine';
 import { runAndCommitSelfHealingPreFlight } from '../../sync/selfHealingCommit';
 import { LiveGodotLinkClient, type LiveLinkConnectionState } from '../../sync/liveLinkClient';
-import { LIVE_LINK_DEFAULT_URL } from '../../sync/liveLinkProtocol';
+import { LIVE_LINK_DEFAULT_URL, type LiveLinkScriptErrorEvent } from '../../sync/liveLinkProtocol';
+import {
+  reconcileLivePropertyTweakAndAudit,
+  resolveErrorNavigationTarget,
+} from '../../sync/liveLinkTweaks';
 import { FixItCardList } from '../audit/FixItCardList';
 import { buildFixItCards } from '../audit/fixItEngine';
 import { ContextualInspector } from '../layout/ContextualInspector';
@@ -78,6 +83,7 @@ export function ShipToGodotPanel() {
     worldGraph,
     narrativeBundle,
     syncTarget,
+    navigate,
     refreshSyncTarget,
     refreshSpriteNodes,
     refreshEntities,
@@ -109,14 +115,37 @@ export function ShipToGodotPanel() {
   const deltaFileInputRef = useRef<HTMLInputElement | null>(null);
   const playtestReportInputRef = useRef<HTMLInputElement | null>(null);
   const liveLinkClientRef = useRef<LiveGodotLinkClient | null>(null);
+  const liveLinkUnsubsRef = useRef<(() => void)[]>([]);
   const [liveLinkUrl, setLiveLinkUrl] = useState<string>(LIVE_LINK_DEFAULT_URL);
   const [liveLinkToken, setLiveLinkToken] = useState('');
   const [liveLinkState, setLiveLinkState] = useState<LiveLinkConnectionState>('disconnected');
   const [liveLinkBusy, setLiveLinkBusy] = useState(false);
   const [liveLinkStatus, setLiveLinkStatus] = useState<string | null>(null);
+  const [liveLinkTweakStatus, setLiveLinkTweakStatus] = useState<string | null>(null);
+  const [streamedErrors, setStreamedErrors] = useState<readonly LiveLinkScriptErrorEvent[]>([]);
+  const [viewportScreenshotSrc, setViewportScreenshotSrc] = useState<string | null>(null);
+
+  const liveContextRef = useRef({
+    activeProject,
+    entities,
+    spriteNodes,
+    rooms,
+    graphReport,
+  });
+  liveContextRef.current = {
+    activeProject,
+    entities,
+    spriteNodes,
+    rooms,
+    graphReport,
+  };
 
   useEffect(() => {
     return () => {
+      for (const unsub of liveLinkUnsubsRef.current) {
+        unsub();
+      }
+      liveLinkUnsubsRef.current = [];
       liveLinkClientRef.current?.disconnect();
       liveLinkClientRef.current = null;
     };
@@ -321,6 +350,10 @@ export function ShipToGodotPanel() {
   const handleToggleLiveLinkConnect = async () => {
     if (liveLinkBusy) return;
     if (liveLinkState === 'connected' && liveLinkClientRef.current) {
+      for (const unsub of liveLinkUnsubsRef.current) {
+        unsub();
+      }
+      liveLinkUnsubsRef.current = [];
       liveLinkClientRef.current.disconnect();
       setLiveLinkState('disconnected');
       setLiveLinkStatus('Disconnected from Godot Live Link.');
@@ -331,6 +364,53 @@ export function ShipToGodotPanel() {
     setLiveLinkStatus(null);
     const client = liveLinkClientRef.current ?? new LiveGodotLinkClient();
     liveLinkClientRef.current = client;
+
+    for (const unsub of liveLinkUnsubsRef.current) {
+      unsub();
+    }
+    liveLinkUnsubsRef.current = [
+      client.onScriptError((ev) => {
+        setStreamedErrors((prev) => [ev, ...prev].slice(0, 50));
+      }),
+      client.onPropertyChanged((ev) => {
+        const ctx = liveContextRef.current;
+        if (!ctx.activeProject) return;
+        const projId = ctx.activeProject.id;
+        void (async () => {
+          const spec = await repository.getGameDesignSpec(projId);
+          const fallbackValidation: GodotGraphValidationReport = ctx.graphReport ?? {
+            ok: true,
+            totalFiles: 0,
+            checkedReferences: 0,
+            brokenReferences: [],
+            placeholderReferences: [],
+          };
+          const res = await reconcileLivePropertyTweakAndAudit({
+            database: db,
+            entities: ctx.entities,
+            rooms: ctx.rooms,
+            gameDesignSpec: spec ?? null,
+            graphValidation: fallbackValidation,
+            event: ev,
+          });
+          if (res.updatedEntity) {
+            await refreshEntities(projId);
+          }
+          if (res.auditSummary) {
+            setAuditSummary(res.auditSummary);
+            setTriageDirectives(res.auditSummary.directives);
+          }
+          setLiveLinkTweakStatus(
+            `Live tweak synced: ${ev.propertyName} = ${String(ev.value)} (${ev.entitySlug})${
+              res.auditSummary
+                ? ` · Reachability re-audited (${res.auditSummary.ok ? 'OK' : `${res.auditSummary.unreachableTargetCount} unreachable`})`
+                : ''
+            }`,
+          );
+        })();
+      }),
+    ];
+
     try {
       const ack = await client.connect({ url: liveLinkUrl, token: liveLinkToken });
       setLiveLinkState('connected');
@@ -338,8 +418,28 @@ export function ShipToGodotPanel() {
         `Connected to Godot ${ack.godotVersion} (${ack.projectName || 'Project'}${ack.headless ? ', headless' : ''}).`,
       );
     } catch (err) {
+      for (const unsub of liveLinkUnsubsRef.current) {
+        unsub();
+      }
+      liveLinkUnsubsRef.current = [];
       setLiveLinkState('error');
       setLiveLinkStatus(err instanceof Error ? err.message : 'Live Link handshake failed.');
+    } finally {
+      setLiveLinkBusy(false);
+    }
+  };
+
+  const handleLiveLinkCaptureScreenshot = async () => {
+    if (liveLinkBusy || !liveLinkClientRef.current) return;
+    setLiveLinkBusy(true);
+    try {
+      const ack = await liveLinkClientRef.current.captureScreenshot('editor');
+      setViewportScreenshotSrc(`data:image/png;base64,${ack.pngBase64}`);
+      setLiveLinkStatus(
+        `Captured Godot ${ack.target} viewport screenshot (${ack.width}×${ack.height}).`,
+      );
+    } catch (err) {
+      setLiveLinkStatus(err instanceof Error ? err.message : 'Failed capturing screenshot.');
     } finally {
       setLiveLinkBusy(false);
     }
@@ -688,6 +788,16 @@ export function ShipToGodotPanel() {
                 <Square className="h-3 w-3" />
                 Stop
               </button>
+              <button
+                type="button"
+                data-testid="live-link-screenshot-btn"
+                disabled={liveLinkBusy || liveLinkState !== 'connected'}
+                onClick={() => void handleLiveLinkCaptureScreenshot()}
+                className="inline-flex items-center gap-1.5 rounded border border-indigo-500/45 bg-indigo-500/15 px-2.5 py-1.5 text-xs font-medium text-indigo-200 hover:bg-indigo-500/25 disabled:opacity-50"
+              >
+                <Camera className="h-3.5 w-3.5" />
+                Capture Viewport
+              </button>
             </div>
 
             {liveLinkStatus && (
@@ -701,6 +811,85 @@ export function ShipToGodotPanel() {
               >
                 {liveLinkStatus}
               </p>
+            )}
+
+            {liveLinkTweakStatus && (
+              <p
+                data-testid="live-link-tweak-status"
+                className="rounded border border-emerald-500/35 bg-emerald-950/25 px-2.5 py-1.5 font-mono text-[11px] text-emerald-200"
+              >
+                {liveLinkTweakStatus}
+              </p>
+            )}
+
+            {viewportScreenshotSrc && (
+              <div className="rounded border border-slate-800 bg-slate-950 p-2">
+                <img
+                  data-testid="live-link-screenshot-preview"
+                  src={viewportScreenshotSrc}
+                  alt="Captured Godot viewport"
+                  className="max-h-36 rounded border border-slate-700 object-contain"
+                />
+              </div>
+            )}
+
+            {(liveLinkState === 'connected' || streamedErrors.length > 0) && (
+              <div
+                data-testid="live-link-error-panel"
+                className="space-y-1.5 rounded border border-slate-800 bg-slate-950/80 p-2.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-[11px] font-semibold text-slate-300">
+                    Streamed Godot Errors ({streamedErrors.length})
+                  </span>
+                  {streamedErrors.length > 0 && (
+                    <button
+                      type="button"
+                      data-testid="live-link-clear-errors-btn"
+                      onClick={() => setStreamedErrors([])}
+                      className="rounded border border-slate-700 px-2 py-0.5 text-[10px] text-slate-400 hover:text-slate-200"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                {streamedErrors.length === 0 ? (
+                  <p className="text-[11px] text-slate-500">
+                    No streamed editor/runtime errors reported.
+                  </p>
+                ) : (
+                  <ul className="max-h-36 space-y-1 overflow-y-auto">
+                    {streamedErrors.map((err, idx) => (
+                      <li key={`${err.filePath}-${err.line}-${idx}`}>
+                        <button
+                          type="button"
+                          data-testid="live-link-error-item"
+                          onClick={() => {
+                            if (!activeProject) return;
+                            void navigate(
+                              resolveErrorNavigationTarget(
+                                err,
+                                activeProject.id,
+                                entities,
+                                spriteNodes,
+                                rooms,
+                              ),
+                            );
+                          }}
+                          className="flex w-full items-start justify-between gap-2 rounded border border-rose-500/35 bg-rose-950/25 px-2.5 py-1.5 text-left font-mono text-[11px] text-rose-200 hover:bg-rose-950/45"
+                        >
+                          <span className="truncate">
+                            [{err.source}] {err.filePath}:{err.line} — {err.message}
+                          </span>
+                          <span className="shrink-0 text-[10px] text-amber-300 underline">
+                            Open →
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             )}
           </div>
 

@@ -139,6 +139,11 @@ export function runLocalPreFlightPlaytestAudit(params: {
   readonly rooms: readonly StoredRoomRecord[];
   readonly gameDesignSpec: GameDesignSpec | null;
   readonly graphValidation: GodotGraphValidationReport;
+  readonly playerPhysics?: {
+    readonly moveSpeedPx?: number;
+    readonly jumpVelocityPx?: number;
+    readonly gravityPx?: number;
+  };
 }): LocalPlaytestAuditSummary {
   const hasDoubleJump = Boolean(
     params.gameDesignSpec?.abilities.some((a) => a.enabled && a.kind === 'double-jump'),
@@ -148,9 +153,9 @@ export function runLocalPreFlightPlaytestAudit(params: {
   );
 
   const envelope = computePlayerJumpEnvelope({
-    moveSpeedPx: 140,
-    jumpVelocityPx: -310,
-    gravityPx: 980,
+    moveSpeedPx: params.playerPhysics?.moveSpeedPx ?? 140,
+    jumpVelocityPx: params.playerPhysics?.jumpVelocityPx ?? -310,
+    gravityPx: params.playerPhysics?.gravityPx ?? 980,
     tileSizePx: params.rooms[0]?.blueprint.tileSizePx ?? 16,
     hasDoubleJump,
     hasDash,

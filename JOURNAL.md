@@ -1057,3 +1057,28 @@
 - `VITE_BASE_PATH=/nibgrid/ npm run build`: passed.
 - `npm run build:ext`: passed.
 - `npm run export:demo-godot -- /tmp/crimson-whisker-godot`: passed (`142` files, `113` checked references, `0` broken references).
+
+---
+
+## Milestone 78 (2026-12-03): Two-Way Inspector Tweaks, Script Error Streaming & Viewport Screenshots
+
+### Architectural Decisions & Trade-Offs
+
+- **Streaming Protocol Events & Screenshot RPC (`src/sync/liveLinkProtocol.ts`, `src/sync/liveLinkClient.ts`):** Extended the versioned Live Link WebSocket protocol with `capture_screenshot` -> `screenshot_ack`, unsolicited `script_error` (`source`, `filePath`, `line`, `column`, `message`), and `property_changed` (`resourcePath`, `entitySlug`, `propertyName`, `value`), updating generated `NibgridLinkProtocol` constants and adding subscriber APIs (`onScriptError`, `onPropertyChanged`, `captureScreenshot`) inside `LiveGodotLinkClient`.
+- **Editor & Headless Streaming (`src/export/godotLiveLinkExporter.ts`):** Updated `addons/nibgrid_link/link_server.gd` to validate `.gd` pushes via `GDScript.reload()` + `--check-only` exact line parsing, stream `script_error` events, monitor watched Nibgrid-owned files by content diff every `80 ms` (avoiding filesystem mtime 1s granularity races) to stream `property_changed` in `< 200 ms`, capture PNG viewports via `capture_screenshot`, and forward `EditorInspector.property_edited` events from `nibgrid_link.gd`.
+- **Two-Way Persistence, Auto Reachability Re-Audit & Click-Through Error Panel (`src/sync/liveLinkTweaks.ts`, `src/processing/playtestTriage.ts`, `src/ui/export/ShipToGodotPanel.tsx`):** Reconciles streamed `jump_velocity`, `move_speed`, `gravity`, and `attack_damage` changes into `EntityDefinition` records (`reconcileLivePropertyTweakAndAudit`), automatically re-runs `runLocalPreFlightPlaytestAudit` with the updated `playerPhysics` envelope, and renders `live-link-error-panel` with direct `resolveErrorNavigationTarget()` navigation plus `live-link-screenshot-preview` inside **Ship to Godot**.
+- **Real Godot 4.3 Headless Smoke Extension (`scripts/smoke-godot-link.ts`):** Extended `godot-link-smoke` CI checks to verify broken GDScript line-`4` `script_error` streaming, `jump_velocity` disk tweak -> `< 2 s` `property_changed` streaming, and valid PNG `screenshot_ack` output.
+
+### Verification Results
+
+- `grep -rn "?key=" src packages --include="*.ts" --include="*.tsx"`: `0` matches.
+- `npm run format:check`: passed.
+- `npm run typecheck`: passed (`tsc --noEmit`, 0 errors).
+- `npm run lint`: passed (`eslint .`, 0 errors).
+- `npm run verify:parity`: passed (`verify-parity` `ok: true`, `tabCount: 21`, `studioToolCount: 13`, `mcpToolCount: 14`; `verify-routing` `ok: true`, `scannedFiles: 263`, `violations: []`).
+- `npm run test:unit`: passed (`109` test files, `378/378` tests passed, including `tests/unit/m78-two-way-tweaks.test.ts`).
+- `python3 -m unittest tests/unit/test_nibgrid_bridge.py -v`: passed (`6/6` tests).
+- `npm run test:e2e`: passed (`86/86` Chromium Playwright tests passed, including `tests/e2e/m78-error-streaming-e2e.spec.ts`).
+- `VITE_BASE_PATH=/nibgrid/ npm run build`: passed.
+- `npm run build:ext`: passed.
+- `npm run export:demo-godot -- /tmp/crimson-whisker-godot`: passed (`142` files, `113` checked references, `0` broken references).

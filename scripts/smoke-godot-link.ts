@@ -1,10 +1,11 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { encodeRgbaToPngBytes } from '../src/processing/png.ts';
 import {
   LIVE_LINK_PROTOCOL_VERSION,
+  base64ToBytes,
   bytesToBase64,
   parseLiveLinkServerMessage,
   type LiveLinkServerMessage,
@@ -33,8 +34,14 @@ function buildHighEntropyPngAtLeast512Kb(): Uint8Array {
 
 class WsRpcClient {
   private readonly ws: WebSocket;
-  private readonly queue: LiveLinkServerMessage[] = [];
-  private readonly waiters: {
+  private readonly rpcQueue: LiveLinkServerMessage[] = [];
+  private readonly eventQueue: LiveLinkServerMessage[] = [];
+  private readonly rpcWaiters: {
+    readonly resolve: (msg: LiveLinkServerMessage) => void;
+    readonly reject: (err: Error) => void;
+  }[] = [];
+  private readonly eventWaiters: {
+    readonly predicate: (msg: LiveLinkServerMessage) => boolean;
     readonly resolve: (msg: LiveLinkServerMessage) => void;
     readonly reject: (err: Error) => void;
   }[] = [];
@@ -43,11 +50,21 @@ class WsRpcClient {
     this.ws = ws;
     ws.onmessage = (ev) => {
       const parsed = parseLiveLinkServerMessage(String(ev.data ?? ''));
-      const waiter = this.waiters.shift();
+      if (parsed.type === 'script_error' || parsed.type === 'property_changed') {
+        const idx = this.eventWaiters.findIndex((w) => w.predicate(parsed));
+        if (idx !== -1) {
+          const waiter = this.eventWaiters.splice(idx, 1)[0]!;
+          waiter.resolve(parsed);
+        } else {
+          this.eventQueue.push(parsed);
+        }
+        return;
+      }
+      const waiter = this.rpcWaiters.shift();
       if (waiter) {
         waiter.resolve(parsed);
       } else {
-        this.queue.push(parsed);
+        this.rpcQueue.push(parsed);
       }
     };
   }
@@ -87,13 +104,13 @@ class WsRpcClient {
     timeoutMs = 5000,
   ): Promise<LiveLinkServerMessage> {
     this.ws.send(JSON.stringify(payload));
-    const queued = this.queue.shift();
+    const queued = this.rpcQueue.shift();
     if (queued) return queued;
     return new Promise((resolveMsg, rejectMsg) => {
       const timer = setTimeout(() => {
         rejectMsg(new Error(`Timed out waiting for response to ${String(payload.type)}`));
       }, timeoutMs);
-      this.waiters.push({
+      this.rpcWaiters.push({
         resolve: (msg) => {
           clearTimeout(timer);
           resolveMsg(msg);
@@ -101,6 +118,32 @@ class WsRpcClient {
         reject: (err) => {
           clearTimeout(timer);
           rejectMsg(err);
+        },
+      });
+    });
+  }
+
+  async waitForEvent(
+    predicate: (msg: LiveLinkServerMessage) => boolean,
+    timeoutMs = 5000,
+  ): Promise<LiveLinkServerMessage> {
+    const idx = this.eventQueue.findIndex(predicate);
+    if (idx !== -1) {
+      return this.eventQueue.splice(idx, 1)[0]!;
+    }
+    return new Promise((resolveEv, rejectEv) => {
+      const timer = setTimeout(() => {
+        rejectEv(new Error(`Timed out waiting for streamed event after ${timeoutMs}ms`));
+      }, timeoutMs);
+      this.eventWaiters.push({
+        predicate,
+        resolve: (msg) => {
+          clearTimeout(timer);
+          resolveEv(msg);
+        },
+        reject: (err) => {
+          clearTimeout(timer);
+          rejectEv(err);
         },
       });
     });
@@ -153,6 +196,10 @@ async function main(): Promise<void> {
   );
 
   let stderrBuf = '';
+  const playerScriptPath = join(projectDir, 'scripts/runtime/PlayerController.gd');
+  const origPlayerScript = existsSync(playerScriptPath)
+    ? readFileSync(playerScriptPath, 'utf8')
+    : null;
   try {
     await new Promise<void>((resolveReady, rejectReady) => {
       let stdoutBuf = '';
@@ -283,6 +330,74 @@ async function main(): Promise<void> {
       throw new Error(`Expected stop stopped, got ${JSON.stringify(stopAck)}`);
     }
 
+    // 3. M78: Broken GDScript push emits script_error with exact filePath & line 4
+    const brokenGd = 'extends Node2D\n\nfunc _ready() -> void:\n\tvar bad := 1 +\n';
+    const brokenPushAck = await client.sendAndWait({
+      version: LIVE_LINK_PROTOCOL_VERSION,
+      id: 'push-broken-1',
+      type: 'push_files',
+      triggerImport: true,
+      files: [
+        {
+          relativePath: 'smoke/broken_m78.gd',
+          encoding: 'utf8',
+          content: brokenGd,
+        },
+      ],
+    });
+    if (brokenPushAck.type !== 'push_files_ack' || !brokenPushAck.ok) {
+      throw new Error(`Broken GDScript push ack failed: ${JSON.stringify(brokenPushAck)}`);
+    }
+    const errEvent = await client.waitForEvent(
+      (msg) => msg.type === 'script_error' && msg.filePath === 'res://smoke/broken_m78.gd',
+      8000,
+    );
+    if (errEvent.type !== 'script_error' || errEvent.line !== 4) {
+      throw new Error(
+        `Expected streamed script_error at line 4 for smoke/broken_m78.gd, got ${JSON.stringify(errEvent)}`,
+      );
+    }
+
+    // 4. M78: Live jump_velocity mutation streams property_changed within < 2s
+    let propLatencyMs = 0;
+    if (origPlayerScript !== null) {
+      const mutated = origPlayerScript.replace(
+        /@export var jump_velocity:\s*float\s*=\s*-?\d+(?:\.\d+)?/,
+        '@export var jump_velocity: float = -180.0',
+      );
+      if (mutated === origPlayerScript) {
+        throw new Error('Could not locate jump_velocity declaration inside PlayerController.gd');
+      }
+      const tweakStartMs = performance.now();
+      writeFileSync(playerScriptPath, mutated, 'utf8');
+      const propEvent = await client.waitForEvent(
+        (msg) =>
+          msg.type === 'property_changed' &&
+          msg.propertyName === 'jump_velocity' &&
+          msg.value === -180,
+        2000,
+      );
+      propLatencyMs = Math.round(performance.now() - tweakStartMs);
+      if (propEvent.type !== 'property_changed' || propLatencyMs >= 2000) {
+        throw new Error(`property_changed exceeded 2s budget (${propLatencyMs}ms)`);
+      }
+    }
+
+    // 5. M78: On-demand screenshot capture returns valid PNG bytes
+    const shotAck = await client.sendAndWait({
+      version: LIVE_LINK_PROTOCOL_VERSION,
+      id: 'shot-1',
+      type: 'capture_screenshot',
+      target: 'editor',
+    });
+    if (shotAck.type !== 'screenshot_ack' || !shotAck.ok || shotAck.width <= 0) {
+      throw new Error(`Expected screenshot_ack, got ${JSON.stringify(shotAck)}`);
+    }
+    const shotBytes = base64ToBytes(shotAck.pngBase64);
+    if (shotBytes[0] !== 137 || shotBytes[1] !== 80 || shotBytes[2] !== 78 || shotBytes[3] !== 71) {
+      throw new Error('Captured screenshot does not start with valid PNG magic header');
+    }
+
     client.close();
 
     console.log(
@@ -296,6 +411,9 @@ async function main(): Promise<void> {
           runSceneStatus: runAck.status,
           stopStatus: stopAck.status,
           unauthorizedBlocked: true,
+          brokenScriptLine: errEvent.line,
+          propertySyncLatencyMs: propLatencyMs,
+          screenshotBytes: shotBytes.byteLength,
         },
         null,
         2,
@@ -303,6 +421,9 @@ async function main(): Promise<void> {
     );
   } finally {
     proc.kill('SIGTERM');
+    if (origPlayerScript !== null && existsSync(playerScriptPath)) {
+      writeFileSync(playerScriptPath, origPlayerScript, 'utf8');
+    }
     if (existsSync(smokeDir)) {
       rmSync(smokeDir, { recursive: true, force: true });
     }
