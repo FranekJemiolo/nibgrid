@@ -420,7 +420,15 @@ export function draftSceneExtrasForRoom(
   opts?: { readonly isStartRoom?: boolean; readonly isBossRoom?: boolean },
 ): SceneBlueprintExtras {
   const spawnX = blueprint.playerSpawn.cellX;
-  const spawnY = blueprint.playerSpawn.cellY;
+  let groundStandY = blueprint.playerSpawn.cellY;
+  for (let y = blueprint.playerSpawn.cellY + 1; y < blueprint.rows; y++) {
+    const cell = blueprint.cells[y]?.[spawnX] ?? 0;
+    if (cell === 1 || cell === 2) {
+      groundStandY = Math.max(3, Math.min(blueprint.rows - 2, y - 1));
+      break;
+    }
+  }
+  const spawnY = groundStandY;
   const midX = Math.max(3, Math.min(blueprint.cols - 5, Math.floor(blueprint.cols * 0.45)));
   const platY = Math.max(3, spawnY - 2);
   const pickupX = Math.min(blueprint.cols - 2, midX + 1);

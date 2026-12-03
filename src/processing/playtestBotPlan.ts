@@ -274,14 +274,20 @@ export function breakBridgeInRoomBlueprint(
   readonly gapY: number;
 } {
   const spawnX = blueprint.playerSpawn.cellX;
-  const floorY = Math.min(blueprint.rows - 1, blueprint.playerSpawn.cellY + 1);
+  let floorY = Math.min(blueprint.rows - 1, blueprint.playerSpawn.cellY + 1);
+  for (let y = blueprint.playerSpawn.cellY + 1; y < blueprint.rows; y++) {
+    if ((blueprint.cells[y]?.[spawnX] ?? 0) === 1) {
+      floorY = y;
+      break;
+    }
+  }
   const gapStartX = Math.max(spawnX + 3, Math.floor(blueprint.cols * 0.35));
   const gapWidth = Math.max(7, Math.ceil(envelope.maxJumpDistanceTiles) + 3);
   const gapEndX = Math.min(blueprint.cols - 4, gapStartX + gapWidth - 1);
 
   const nextCells = blueprint.cells.map((row, y) =>
     row.map((val, x) => {
-      if (y === floorY && x >= gapStartX && x <= gapEndX) {
+      if (y >= 2 && y <= floorY && x >= gapStartX && x <= gapEndX) {
         return 0 as const;
       }
       if (y === floorY && (x === gapStartX - 1 || x === gapEndX + 1)) {
@@ -291,11 +297,11 @@ export function breakBridgeInRoomBlueprint(
     }),
   );
 
-  // Also ensure floor just under spawn -> gapStartX - 1 is intact so bot walks cleanly to gap edge
+  // Also ensure floor just under spawn -> gapStartX - 1 is intact and unobstructed so bot walks cleanly to gap edge
   for (let x = Math.max(1, spawnX); x < gapStartX; x++) {
     nextCells[floorY]![x] = 1;
-    if (floorY - 1 >= 1) {
-      nextCells[floorY - 1]![x] = 0;
+    for (let y = Math.max(1, floorY - 3); y < floorY; y++) {
+      nextCells[y]![x] = 0;
     }
   }
   const farGoalX = Math.min(blueprint.cols - 2, gapEndX + 2);
