@@ -1252,5 +1252,28 @@
 - `npm run test:e2e`: passed (`94/94` Chromium Playwright tests passed, including both tests in `tests/e2e/m85-wizard-readiness-e2e.spec.ts` verifying `<= 15` clicks from empty IndexedDB to downloaded playable GameKit ZIP, persisted readiness across reload, and Creator Mode hiding 18 specialist workshops with contextual Fix-It deep links opening each one).
 - `VITE_BASE_PATH=/nibgrid/ npm run build` & `npm run build:ext`: passed.
 - GitHub Actions `CI`, `CI Parity`, and `Deploy to GitHub Pages` workflows queued on push.
+---
+
+## Milestone 86 (2026-12-03): Robust Project Storage & Backup (Chromium)
+
+### Architectural Decisions & Trade-Offs
+
+- **OPFS Incremental Workspace & Persisted FSAA Handle Reuse (`src/sync/opfsWorkspace.ts`, `src/sync/fsaaSyncEngine.ts`, `src/ui/export/ShipToGodotPanel.tsx`):** Added Origin Private File System working directories (`nibgrid-workspaces/<project>`) with `.nibgrid_opfs_manifest.json` SHA-256 diff tracking (`syncFilesToOpfsWorkspace()`), writing only modified/added files while preserving customized `scaffold-once` files. Upgraded FSAA sync (`verifyDirectoryHandlePermission()`, `ensureBoundDirectoryHandle()`) so persisted IndexedDB `syncTargets.directoryHandle` entries survive simulated browser restarts with `0` extra `showDirectoryPicker` prompts when `'readwrite'` permission remains granted.
+- **Persistent Storage Request & Capacity Warning (`src/sync/storageHealth.ts`, `src/store/useAppStore.ts`, `src/App.tsx`, `src/ui/settings/ModelProvidersPanel.tsx`):** Probes `navigator.storage.persisted()` / `persist()` and `estimate()` on boot and in Settings (`storage-health-settings-card`), rendering a dismissible global warning banner (`storage-quota-warning-banner`) when usage reaches `>= 80%` of quota.
+- **Full-Fidelity Local Folder & GitHub Repo Backup/Restore (`src/sync/projectSnapshot.ts`, `src/providers/githubBackupTransport.ts`, `src/sync/projectBackup.ts`, `src/ui/settings/ModelProvidersPanel.tsx`):** Extended `.nibgrid.zip` snapshots cleanly across rooms, world graphs, game data registries, narrative bundles, game design specs, hero sheets, `lightingBake` normal/emission maps, and world minimaps, returning sorted `blobSha256s` so Local Folder (FSAA) and GitHub Contents API (`Authorization: Bearer` header only, PAT redacted from all errors and never archived) restore bit-for-bit identical asset hashes after wiping IndexedDB.
+
+### Verification Results
+
+- `grep -rn "?key=" src packages --include="*.ts" --include="*.tsx"`: `0` matches.
+- `npm run format:check`: passed.
+- `npm run typecheck`: passed (`tsc --noEmit`, 0 errors).
+- `npm run lint`: passed (`eslint .`, 0 errors).
+- `npm run verify:parity`: passed (`verify-parity` `ok: true`, `tabCount: 21`, `studioToolCount: 13`, `mcpToolCount: 14`; `verify-routing` `ok: true`, `scannedFiles: 280`, `violations: []`).
+- `npm run test:unit`: passed (`117` test files, `410/410` tests passed, including `tests/unit/m86-storage-backup.test.ts` and `tests/unit/m28-vault-snapshot.test.ts`).
+- `python3 -m unittest tests/unit/test_nibgrid_bridge.py -v`: passed (`6/6` tests).
+- `npm run test:e2e`: passed (`97/97` Chromium Playwright tests passed, including all 3 tests in `tests/e2e/m86-storage-backup-e2e.spec.ts` verifying OPFS incremental diff + scaffold preservation + persisted handle reuse across reload with 0 prompts, near-full quota warning + `persist()` status in Settings, and Backup -> Wipe IndexedDB -> Restore with identical SHA-256 hashes).
+- `VITE_BASE_PATH=/nibgrid/ npm run build` & `npm run build:ext`: passed.
+- GitHub Actions `CI`, `CI Parity`, and `Deploy to GitHub Pages` queued on push.
+
 
 

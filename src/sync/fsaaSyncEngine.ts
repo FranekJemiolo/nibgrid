@@ -126,6 +126,55 @@ export async function getBoundDirectoryHandle(
   return inMemoryHandles.get(projectId) ?? null;
 }
 
+/**
+ * Re-validates persisted File System Access API permissions on `handle`.
+ * If permission is already `'granted'`, returns `'granted'` without prompting.
+ * If `'prompt'` and `allowPrompt` is true, requests `'readwrite'` permission cleanly.
+ */
+export async function verifyDirectoryHandlePermission(
+  handle: FileSystemDirectoryHandleLike,
+  allowPrompt = true,
+): Promise<'granted' | 'prompt' | 'denied'> {
+  if (typeof handle.queryPermission === 'function') {
+    const state = await handle.queryPermission({ mode: 'readwrite' });
+    if (state === 'granted') {
+      return 'granted';
+    }
+    if (state === 'prompt' && allowPrompt && typeof handle.requestPermission === 'function') {
+      return await handle.requestPermission({ mode: 'readwrite' });
+    }
+    return state;
+  }
+  return 'granted';
+}
+
+/**
+ * Reuses the persisted `syncTargets.directoryHandle` across restarts when permission remains
+ * granted (causing 0 extra folder-picker prompts), or falls back to `bindGodotDirectory()`.
+ */
+export async function ensureBoundDirectoryHandle(
+  database: NibgridDatabase = db,
+  projectId: string,
+): Promise<{
+  readonly handle: FileSystemDirectoryHandleLike;
+  readonly reusedPersisted: boolean;
+}> {
+  const persisted = await getBoundDirectoryHandle(database, projectId);
+  if (persisted) {
+    const perm = await verifyDirectoryHandlePermission(persisted, true);
+    if (perm === 'granted') {
+      inMemoryHandles.set(projectId, persisted);
+      return { handle: persisted, reusedPersisted: true };
+    }
+  }
+  const bound = await bindGodotDirectory(database, projectId);
+  const boundHandle = bound.directoryHandle ?? inMemoryHandles.get(projectId);
+  if (!boundHandle) {
+    throw new Error('Failed to bind local Godot directory handle.');
+  }
+  return { handle: boundHandle, reusedPersisted: false };
+}
+
 export async function writeFilesToDirectoryHandle(
   rootHandle: FileSystemDirectoryHandleLike,
   files: readonly VirtualSyncFile[],
@@ -293,16 +342,9 @@ export async function syncFilesToGodotDirectory(
     throw new Error('No local Godot res:// directory handle is currently bound or accessible.');
   }
 
-  if (rootHandle.queryPermission) {
-    const state = await rootHandle.queryPermission({ mode: 'readwrite' });
-    if (state !== 'granted') {
-      const requested = rootHandle.requestPermission
-        ? await rootHandle.requestPermission({ mode: 'readwrite' })
-        : 'denied';
-      if (requested !== 'granted') {
-        throw new Error('Read-write permission to the bound Godot folder was denied.');
-      }
-    }
+  const permission = await verifyDirectoryHandlePermission(rootHandle, true);
+  if (permission !== 'granted') {
+    throw new Error('Read-write permission to the bound Godot folder was denied.');
   }
 
   const preserveUserScaffolds = options?.preserveUserScaffolds ?? true;

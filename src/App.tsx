@@ -68,6 +68,8 @@ export function App() {
     errorMessage,
     lastRoutingNotice,
     budgetBanner,
+    storageHealth,
+    storageWarningDismissed,
     initialize,
     navigate,
     setVaultOpen,
@@ -82,6 +84,7 @@ export function App() {
     clearError,
     setLastRoutingNotice,
     setBudgetBanner,
+    dismissStorageWarning,
   } = useAppStore();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const { mode: uxMode, setMode: setUxMode } = useUxModeStore();
@@ -491,6 +494,32 @@ export function App() {
           >
             Dismiss
           </button>
+        </div>
+      )}
+
+      {storageHealth?.nearCapacity && storageHealth.warningMessage && !storageWarningDismissed && (
+        <div
+          data-testid="storage-quota-warning-banner"
+          className="mx-auto mt-3 flex w-full max-w-6xl items-center justify-between gap-3 rounded-lg border border-rose-500/45 bg-rose-950/35 px-4 py-2 text-xs text-rose-200"
+        >
+          <span>{storageHealth.warningMessage}</span>
+          <div className="flex shrink-0 items-center gap-3">
+            <button
+              type="button"
+              data-testid="storage-warning-open-backup-btn"
+              onClick={() => setModelSettingsOpen(true)}
+              className="font-semibold text-amber-300 underline hover:text-white"
+            >
+              Open Storage &amp; Backup
+            </button>
+            <button
+              type="button"
+              onClick={dismissStorageWarning}
+              className="underline hover:text-white"
+            >
+              Dismiss
+            </button>
+          </div>
         </div>
       )}
 

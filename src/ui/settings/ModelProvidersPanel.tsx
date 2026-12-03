@@ -2,10 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
+  ArchiveRestore,
   CheckCircle2,
   Cpu,
   DollarSign,
   Download,
+  FolderArchive,
+  HardDrive,
   Link2,
   PlugZap,
   RefreshCw,
@@ -14,6 +17,14 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { db } from '../../db/database';
+import {
+  backupProjectToGitHubRepo,
+  backupProjectToLocalFolder,
+  restoreProjectFromGitHubRepo,
+  restoreProjectFromLocalFolder,
+} from '../../sync/projectBackup';
+import { formatByteSize } from '../../sync/storageHealth';
 import {
   createDefaultModelProfiles,
   probeModelProviderHealth,
@@ -104,6 +115,10 @@ export function ModelProvidersPanel() {
     costLedgerEntries,
     clearCostLedger,
     budgetBanner,
+    storageHealth,
+    refreshStorageHealth,
+    refreshProjects,
+    navigate,
   } = useAppStore();
 
   const [profiles] = useState<ModelProviderProfile[]>(() => createDefaultModelProfiles());
@@ -118,6 +133,13 @@ export function ModelProvidersPanel() {
   const [healthMap, setHealthMap] = useState<Record<string, ProviderHealthStatus>>({});
   const [linkStatus, setLinkStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupStatus, setBackupStatus] = useState<string | null>(null);
+  const [ghOwner, setGhOwner] = useState('');
+  const [ghRepo, setGhRepo] = useState('');
+  const [ghBranch, setGhBranch] = useState('main');
+  const [ghPath, setGhPath] = useState('');
+  const [ghToken, setGhToken] = useState('');
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -617,6 +639,249 @@ export function ModelProvidersPanel() {
                 className="rounded border border-emerald-500/35 bg-emerald-950/30 px-2.5 py-1 text-[11px] text-emerald-200"
               >
                 {portableStatus}
+              </p>
+            )}
+          </div>
+
+          {/* 5. M86 Browser Storage Persistence & Quota */}
+          <div
+            data-testid="storage-health-settings-card"
+            className="space-y-3 rounded-lg border border-[#2A2A2E] bg-[#121216] p-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <HardDrive className="h-4 w-4 text-sky-400" />
+                <div>
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+                    Storage Persistence &amp; Quota (Chromium)
+                  </h3>
+                  <p className="text-[11px] text-zinc-400">
+                    Protects local IndexedDB assets and OPFS workspaces from browser eviction.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                data-testid="storage-request-persist-btn"
+                onClick={() => void refreshStorageHealth(true)}
+                className="inline-flex items-center gap-1.5 rounded border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-[11px] font-semibold text-sky-200 hover:bg-sky-500/25"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Request Persistent Storage
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 text-xs">
+              <span
+                data-testid="storage-persist-status"
+                className={`rounded-full px-2.5 py-0.5 font-medium ${
+                  storageHealth?.persisted
+                    ? 'bg-emerald-500/20 text-emerald-300'
+                    : 'bg-amber-500/15 text-amber-200'
+                }`}
+              >
+                {storageHealth?.persisted ? 'Persistent (Protected)' : 'Best-Effort (Unpersisted)'}
+              </span>
+              <span data-testid="storage-quota-summary" className="font-mono text-zinc-300">
+                {storageHealth
+                  ? `${formatByteSize(storageHealth.usageBytes)} / ${formatByteSize(storageHealth.quotaBytes)} (${Math.round(storageHealth.usageRatio * 100)}%)`
+                  : 'Checking storage estimate...'}
+              </span>
+            </div>
+          </div>
+
+          {/* 6. M86 Project Backup & Restore (Local Folder / GitHub) */}
+          <div
+            data-testid="project-backup-card"
+            className="space-y-3 rounded-lg border border-[#2A2A2E] bg-[#121216] p-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+                  Project Backup &amp; Restore (Local Folder / GitHub Repo)
+                </h3>
+                <p className="text-[11px] text-zinc-400">
+                  Lossless SHA-256 verified project archive (.nibgrid.zip) with zero exported API
+                  keys.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="backup-local-folder-btn"
+                  disabled={backupBusy || !activeProject}
+                  onClick={() => {
+                    if (!activeProject) return;
+                    setBackupBusy(true);
+                    setBackupStatus(null);
+                    void backupProjectToLocalFolder(db, activeProject.id)
+                      .then((res) => {
+                        setBackupStatus(
+                          `Backed up ${res.filename} (${res.blobSha256s.length} hashed blobs) to "${res.folderName}".`,
+                        );
+                      })
+                      .catch((err) => {
+                        setBackupStatus(
+                          err instanceof Error ? err.message : 'Local folder backup failed.',
+                        );
+                      })
+                      .finally(() => setBackupBusy(false));
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-50"
+                >
+                  <FolderArchive className="h-3.5 w-3.5" />
+                  Backup to Local Folder
+                </button>
+                <button
+                  type="button"
+                  data-testid="restore-local-folder-btn"
+                  disabled={backupBusy}
+                  onClick={() => {
+                    setBackupBusy(true);
+                    setBackupStatus(null);
+                    void restoreProjectFromLocalFolder(db)
+                      .then(async (res) => {
+                        await refreshProjects();
+                        await navigate({ screen: 'director', projectId: res.project.id });
+                        setBackupStatus(
+                          `Restored "${res.project.name}" (${res.blobSha256s.length} SHA-256 verified blobs).`,
+                        );
+                      })
+                      .catch((err) => {
+                        setBackupStatus(
+                          err instanceof Error ? err.message : 'Local folder restore failed.',
+                        );
+                      })
+                      .finally(() => setBackupBusy(false));
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded border border-indigo-500/40 bg-indigo-500/15 px-3 py-1.5 text-[11px] font-semibold text-indigo-200 hover:bg-indigo-500/25 disabled:opacity-50"
+                >
+                  <ArchiveRestore className="h-3.5 w-3.5" />
+                  Restore from Local Folder
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-5">
+              <input
+                type="text"
+                data-testid="backup-github-owner"
+                value={ghOwner}
+                onChange={(e) => setGhOwner(e.target.value)}
+                placeholder="GitHub owner"
+                className="rounded border border-[#2E2E35] bg-[#18181E] px-2.5 py-1.5 text-xs text-zinc-100"
+              />
+              <input
+                type="text"
+                data-testid="backup-github-repo"
+                value={ghRepo}
+                onChange={(e) => setGhRepo(e.target.value)}
+                placeholder="Repo name"
+                className="rounded border border-[#2E2E35] bg-[#18181E] px-2.5 py-1.5 text-xs text-zinc-100"
+              />
+              <input
+                type="text"
+                data-testid="backup-github-branch"
+                value={ghBranch}
+                onChange={(e) => setGhBranch(e.target.value)}
+                placeholder="main"
+                className="rounded border border-[#2E2E35] bg-[#18181E] px-2.5 py-1.5 text-xs text-zinc-100"
+              />
+              <input
+                type="text"
+                data-testid="backup-github-path"
+                value={ghPath}
+                onChange={(e) => setGhPath(e.target.value)}
+                placeholder="backups/project.nibgrid.zip"
+                className="rounded border border-[#2E2E35] bg-[#18181E] px-2.5 py-1.5 text-xs text-zinc-100"
+              />
+              <input
+                type="password"
+                data-testid="backup-github-token"
+                value={ghToken}
+                onChange={(e) => setGhToken(e.target.value)}
+                placeholder="GitHub PAT (session only)"
+                className="rounded border border-[#2E2E35] bg-[#18181E] px-2.5 py-1.5 text-xs text-zinc-100"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="backup-github-btn"
+                disabled={
+                  backupBusy ||
+                  !activeProject ||
+                  !ghOwner.trim() ||
+                  !ghRepo.trim() ||
+                  !ghToken.trim()
+                }
+                onClick={() => {
+                  if (!activeProject) return;
+                  setBackupBusy(true);
+                  setBackupStatus(null);
+                  void backupProjectToGitHubRepo(db, activeProject.id, {
+                    owner: ghOwner,
+                    repo: ghRepo,
+                    branch: ghBranch,
+                    path: ghPath,
+                    token: ghToken,
+                  })
+                    .then((res) => {
+                      setBackupStatus(
+                        `Backed up ${res.path} to GitHub commit ${res.commitSha.slice(0, 7)} (${res.blobSha256s.length} blobs).`,
+                      );
+                    })
+                    .catch((err) => {
+                      setBackupStatus(err instanceof Error ? err.message : 'GitHub backup failed.');
+                    })
+                    .finally(() => setBackupBusy(false));
+                }}
+                className="inline-flex items-center gap-1.5 rounded border border-slate-700 bg-slate-900 px-3 py-1.5 text-[11px] font-medium text-zinc-200 hover:border-zinc-500 disabled:opacity-50"
+              >
+                <Upload className="h-3 w-3 text-emerald-400" />
+                Backup to GitHub Repo
+              </button>
+              <button
+                type="button"
+                data-testid="restore-github-btn"
+                disabled={backupBusy || !ghOwner.trim() || !ghRepo.trim() || !ghPath.trim()}
+                onClick={() => {
+                  setBackupBusy(true);
+                  setBackupStatus(null);
+                  void restoreProjectFromGitHubRepo(db, {
+                    owner: ghOwner,
+                    repo: ghRepo,
+                    branch: ghBranch,
+                    path: ghPath,
+                    token: ghToken,
+                  })
+                    .then(async (res) => {
+                      await refreshProjects();
+                      await navigate({ screen: 'director', projectId: res.project.id });
+                      setBackupStatus(
+                        `Restored "${res.project.name}" from GitHub (${res.blobSha256s.length} SHA-256 verified blobs).`,
+                      );
+                    })
+                    .catch((err) => {
+                      setBackupStatus(
+                        err instanceof Error ? err.message : 'GitHub restore failed.',
+                      );
+                    })
+                    .finally(() => setBackupBusy(false));
+                }}
+                className="inline-flex items-center gap-1.5 rounded border border-slate-700 bg-slate-900 px-3 py-1.5 text-[11px] font-medium text-zinc-200 hover:border-zinc-500 disabled:opacity-50"
+              >
+                <Download className="h-3 w-3 text-sky-400" />
+                Restore from GitHub Repo
+              </button>
+            </div>
+
+            {backupStatus && (
+              <p
+                data-testid="backup-status-notice"
+                className="rounded border border-emerald-500/35 bg-emerald-950/30 px-2.5 py-1.5 text-[11px] text-emerald-200"
+              >
+                {backupStatus}
               </p>
             )}
           </div>

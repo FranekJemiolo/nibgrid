@@ -7,6 +7,7 @@ import {
   FileArchive,
   FolderSync,
   Gamepad2,
+  HardDrive,
   Link2,
   Play,
   Plug,
@@ -45,14 +46,15 @@ import {
 import type { SelfHealingReport } from '../../processing/selfHealingQa';
 import { useAppStore } from '../../store/useAppStore';
 import {
-  bindGodotDirectory,
   collectAndValidateProjectGodotSyncFiles,
   downloadGodotSyncZip,
+  ensureBoundDirectoryHandle,
   getBoundDirectoryHandle,
   isFsaaSupported,
   pullGodotEditorDeltaFromDirectory,
   syncFilesToGodotDirectory,
 } from '../../sync/fsaaSyncEngine';
+import { isOpfsSupported, syncFilesToOpfsWorkspace } from '../../sync/opfsWorkspace';
 import { runAndCommitSelfHealingPreFlight } from '../../sync/selfHealingCommit';
 import { LiveGodotLinkClient, type LiveLinkConnectionState } from '../../sync/liveLinkClient';
 import { LIVE_LINK_DEFAULT_URL, type LiveLinkScriptErrorEvent } from '../../sync/liveLinkProtocol';
@@ -97,7 +99,6 @@ export function ShipToGodotPanel() {
     rooms,
     worldGraph,
     narrativeBundle,
-    syncTarget,
     navigate,
     setImportedPlaytestReport,
     refreshSyncTarget,
@@ -112,6 +113,8 @@ export function ShipToGodotPanel() {
   const [selectedTemplate, setSelectedTemplate] = useState<GameKitTemplateId>('side-platformer');
   const [rogueliteSeed, setRogueliteSeed] = useState<number>(42);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [opfsStatus, setOpfsStatus] = useState<string | null>(null);
+  const [persistedHandleReused, setPersistedHandleReused] = useState(false);
   const [deltaNotice, setDeltaNotice] = useState<string | null>(null);
   const [copiedCli, setCopiedCli] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -691,9 +694,8 @@ export function ShipToGodotPanel() {
         return;
       }
 
-      if (!syncTarget?.directoryHandle) {
-        await bindGodotDirectory(db, activeProject.id);
-      }
+      const { reusedPersisted } = await ensureBoundDirectoryHandle(db, activeProject.id);
+      setPersistedHandleReused(reusedPersisted);
       const summary = await syncFilesToGodotDirectory(db, activeProject.id, files, {
         preserveUserScaffolds,
       });
@@ -708,6 +710,37 @@ export function ShipToGodotPanel() {
       );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to sync project to Godot.');
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  const handleSyncOpfs = async () => {
+    if (!activeProject) return;
+    setIsSyncing(true);
+    setErrorMsg(null);
+    try {
+      const { files, validation } = await collectAndValidateProjectGodotSyncFiles(
+        db,
+        activeProject,
+        entities,
+        spriteNodes,
+        audioAssets,
+        effectiveRooms,
+        { gameKitTemplate: selectedTemplate },
+      );
+      setGraphReport(validation);
+      const summary = await syncFilesToOpfsWorkspace(activeProject.id, files, {
+        preserveUserScaffolds,
+      });
+      const removedSuffix = summary.removedCount > 0 ? `, ${summary.removedCount} pruned` : '';
+      const preservedSuffix =
+        summary.preservedCount > 0 ? `, ${summary.preservedCount} scaffold(s) preserved` : '';
+      setOpfsStatus(
+        `OPFS incremental export (${summary.folderName}): ${summary.writtenCount} written, ${summary.unchangedCount} unchanged${removedSuffix}${preservedSuffix}.`,
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed incremental OPFS export.');
     } finally {
       setIsSyncing(false);
     }
@@ -833,6 +866,19 @@ export function ShipToGodotPanel() {
             <FolderSync className="h-3.5 w-3.5" />
             Sync Assets Only
           </button>
+          {isOpfsSupported() && (
+            <button
+              type="button"
+              data-testid="ship-sync-opfs-btn"
+              disabled={isSyncing}
+              onClick={() => void handleSyncOpfs()}
+              className="inline-flex items-center gap-1.5 rounded border border-indigo-500/45 bg-indigo-500/15 px-3 py-1.5 text-xs font-medium text-indigo-200 hover:bg-indigo-500/25 disabled:opacity-50"
+              title="Incremental OPFS working directory export (writes only modified files, preserves scaffolds)"
+            >
+              <HardDrive className="h-3.5 w-3.5" />
+              OPFS Incremental Export
+            </button>
+          )}
           <button
             type="button"
             data-testid="ship-sync-gamekit-btn"
@@ -853,9 +899,25 @@ export function ShipToGodotPanel() {
       {statusNotice && (
         <div
           data-testid="ship-status-notice"
-          className="rounded border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200"
+          className="flex flex-wrap items-center justify-between gap-2 rounded border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200"
         >
-          {statusNotice}
+          <span>{statusNotice}</span>
+          {persistedHandleReused && (
+            <span
+              data-testid="ship-persisted-handle-badge"
+              className="rounded-full bg-emerald-500/20 px-2 py-0.5 font-mono text-[10px] text-emerald-100"
+            >
+              Persisted FSAA handle reused (0 prompts)
+            </span>
+          )}
+        </div>
+      )}
+      {opfsStatus && (
+        <div
+          data-testid="ship-opfs-status"
+          className="rounded border border-indigo-500/35 bg-indigo-500/10 px-3 py-2 text-xs text-indigo-200"
+        >
+          {opfsStatus}
         </div>
       )}
       {deltaNotice && (

@@ -35,6 +35,7 @@ import type { GameDataRegistry } from '../data/gameDataSchemas';
 import type { GameReadinessSnapshot } from '../domain/gameReadiness';
 import type { ProjectNarrativeBundle } from '../narrative/dialogueSchemas';
 import { PlaytestReportSchema, type PlaytestReport } from '../processing/playtestTriage';
+import { probeAndRequestPersistentStorage, type StorageHealthStatus } from '../sync/storageHealth';
 
 export type InspectorTab =
   | 'postprocess'
@@ -285,6 +286,8 @@ interface AppState {
   budgetCapUsd: number | null;
   costLedgerEntries: CostLedgerEntry[];
   budgetBanner: string | null;
+  storageHealth: StorageHealthStatus | null;
+  storageWarningDismissed: boolean;
   vaultEncryptionEnabled: boolean;
   vaultUnlocked: boolean;
   studioAdherence: AdherenceLevel;
@@ -335,6 +338,8 @@ interface AppState {
   setLastRoutingNotice: (notice: string | null) => void;
   setBudgetCapUsd: (capUsd: number | null) => void;
   setBudgetBanner: (banner: string | null) => void;
+  refreshStorageHealth: (requestPersist?: boolean) => Promise<void>;
+  dismissStorageWarning: () => void;
   recordCostLedgerEntry: (
     entry: Omit<CostLedgerEntry, 'id' | 'createdAt' | 'projectId'> & {
       readonly projectId?: string;
@@ -484,6 +489,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   budgetCapUsd: loadPersistedBudgetCap(),
   costLedgerEntries: [],
   budgetBanner: null,
+  storageHealth: null,
+  storageWarningDismissed: false,
   vaultEncryptionEnabled: false,
   vaultUnlocked: false,
   studioAdherence: 'balanced',
@@ -494,6 +501,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   initialize: async () => {
     set({ isLoading: true, errorMessage: null });
+    void get().refreshStorageHealth(true);
     try {
       await repository.cleanupOrphanedBlobs();
       const [projects, providers, vaultItems, vaultStatus] = await Promise.all([
@@ -1078,6 +1086,14 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ budgetCapUsd: normalized, budgetBanner: null });
   },
   setBudgetBanner: (budgetBanner) => set({ budgetBanner }),
+  refreshStorageHealth: async (requestPersist = false) => {
+    const status = await probeAndRequestPersistentStorage({ requestPersist });
+    set({
+      storageHealth: status,
+      ...(status.nearCapacity ? {} : { storageWarningDismissed: false }),
+    });
+  },
+  dismissStorageWarning: () => set({ storageWarningDismissed: true }),
   recordCostLedgerEntry: (entry) => {
     const parsed = CostLedgerEntrySchema.parse({
       ...entry,

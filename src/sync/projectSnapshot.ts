@@ -1,7 +1,10 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { z } from 'zod';
 import { db, NibgridRepository, type NibgridDatabase } from '../db/database';
+import { GameDataRegistrySchema, type GameDataRegistry } from '../data/gameDataSchemas';
 import { EntityDefinitionSchema, type EntityDefinition } from '../domain/entitySchema';
+import { GameDesignSpecSchema, type GameDesignSpec } from '../domain/gameDesignSpec';
+import { HeroSheetPackSchema, type HeroSheetPack } from '../domain/heroSheet';
 import {
   AudioAssetSchema,
   BlobRecordSchema,
@@ -13,7 +16,13 @@ import {
   type SpriteNode,
 } from '../domain/schemas';
 import { toAssetSlug } from '../export/zipPackager';
+import {
+  ProjectNarrativeBundleSchema,
+  type ProjectNarrativeBundle,
+} from '../narrative/dialogueSchemas';
 import { sha256Bytes } from '../processing/hash';
+import { StoredRoomRecordSchema, type StoredRoomRecord } from '../processing/roomLayoutCore';
+import { WorldGraphSchema, type WorldGraph } from '../world/worldGraphCore';
 
 export const SNAPSHOT_SCHEMA_VERSION = 1 as const;
 
@@ -29,6 +38,12 @@ export const SnapshotManifestSchema = z.object({
   spriteNodes: z.array(SpriteNodeSchema),
   audioAssets: z.array(AudioAssetSchema),
   entities: z.array(EntityDefinitionSchema),
+  rooms: z.array(StoredRoomRecordSchema).optional(),
+  worldGraph: WorldGraphSchema.nullable().optional(),
+  gameDataRegistry: GameDataRegistrySchema.nullable().optional(),
+  narrativeBundle: ProjectNarrativeBundleSchema.nullable().optional(),
+  gameDesignSpec: GameDesignSpecSchema.nullable().optional(),
+  heroSheets: z.array(HeroSheetPackSchema).optional(),
   blobRefs: z.record(z.string(), SnapshotBlobRefSchema),
   blobHashes: z.record(z.string(), z.string().regex(/^[0-9a-f]{64}$/)),
 });
@@ -46,6 +61,12 @@ export interface ProjectSnapshotBundle {
   readonly spriteNodes: readonly SpriteNode[];
   readonly audioAssets: readonly AudioAsset[];
   readonly entities: readonly EntityDefinition[];
+  readonly rooms?: readonly StoredRoomRecord[];
+  readonly worldGraph?: WorldGraph | null;
+  readonly gameDataRegistry?: GameDataRegistry | null;
+  readonly narrativeBundle?: ProjectNarrativeBundle | null;
+  readonly gameDesignSpec?: GameDesignSpec | null;
+  readonly heroSheets?: readonly HeroSheetPack[];
   readonly blobs: readonly SnapshotBlobPayload[];
   readonly exportedAt?: string;
 }
@@ -87,6 +108,12 @@ export async function exportProjectSnapshot(bundle: ProjectSnapshotBundle): Prom
     spriteNodes: [...bundle.spriteNodes],
     audioAssets: [...bundle.audioAssets],
     entities: [...bundle.entities],
+    ...(bundle.rooms !== undefined ? { rooms: [...bundle.rooms] } : {}),
+    ...(bundle.worldGraph !== undefined ? { worldGraph: bundle.worldGraph } : {}),
+    ...(bundle.gameDataRegistry !== undefined ? { gameDataRegistry: bundle.gameDataRegistry } : {}),
+    ...(bundle.narrativeBundle !== undefined ? { narrativeBundle: bundle.narrativeBundle } : {}),
+    ...(bundle.gameDesignSpec !== undefined ? { gameDesignSpec: bundle.gameDesignSpec } : {}),
+    ...(bundle.heroSheets !== undefined ? { heroSheets: [...bundle.heroSheets] } : {}),
     blobRefs,
     blobHashes,
   });
@@ -173,16 +200,32 @@ export async function parseAndVerifyProjectSnapshot(
 export async function exportProjectSnapshotFromDb(
   database: NibgridDatabase = db,
   projectId: string,
-): Promise<{ filename: string; bytes: Uint8Array }> {
+): Promise<{ filename: string; bytes: Uint8Array; blobSha256s: readonly string[] }> {
   const repo = new NibgridRepository(database);
   const project = await repo.getProject(projectId);
   if (!project) {
     throw new Error(`Project "${projectId}" not found.`);
   }
-  const [spriteNodes, audioAssets, entities] = await Promise.all([
+  const [
+    spriteNodes,
+    audioAssets,
+    entities,
+    rooms,
+    worldGraph,
+    gameDataRegistry,
+    narrativeBundle,
+    gameDesignSpec,
+    heroSheets,
+  ] = await Promise.all([
     repo.listSpriteNodes(projectId),
     repo.listAudioAssets(projectId),
     repo.listEntities(projectId),
+    repo.listRooms(projectId),
+    repo.getWorldGraph(projectId),
+    repo.getGameDataRegistry(projectId),
+    repo.getNarrativeBundle(projectId),
+    repo.getGameDesignSpec(projectId),
+    repo.listHeroSheets(projectId),
   ]);
 
   const blobIds = new Set<string>(project.artBible.goldenReferenceBlobIds);
@@ -202,12 +245,26 @@ export async function exportProjectSnapshotFromDb(
     for (const frameBlobId of node.poseClip?.generatedFrameBlobIds ?? []) {
       blobIds.add(frameBlobId);
     }
+    if (node.lightingBake?.normalBlobId) {
+      blobIds.add(node.lightingBake.normalBlobId);
+    }
+    if (node.lightingBake?.emissionBlobId) {
+      blobIds.add(node.lightingBake.emissionBlobId);
+    }
   }
   for (const audio of audioAssets) {
     blobIds.add(audio.wavBlobId);
     for (const vid of audio.variationBlobIds) {
       blobIds.add(vid);
     }
+  }
+  for (const sheet of heroSheets) {
+    blobIds.add(sheet.turnaround.frontBlobId);
+    if (sheet.turnaround.sideBlobId) blobIds.add(sheet.turnaround.sideBlobId);
+    if (sheet.turnaround.backBlobId) blobIds.add(sheet.turnaround.backBlobId);
+  }
+  if (worldGraph?.minimapBlobId) {
+    blobIds.add(worldGraph.minimapBlobId);
   }
 
   const blobs: SnapshotBlobPayload[] = [];
@@ -228,12 +285,23 @@ export async function exportProjectSnapshotFromDb(
     spriteNodes,
     audioAssets,
     entities,
+    rooms,
+    worldGraph: worldGraph ?? null,
+    gameDataRegistry: gameDataRegistry ?? null,
+    narrativeBundle: narrativeBundle ?? null,
+    gameDesignSpec: gameDesignSpec ?? null,
+    heroSheets,
     blobs,
   });
+
+  const blobSha256s = Array.from(
+    new Set(blobs.map((b) => b.sha256).filter(Boolean)),
+  ).sort() as string[];
 
   return {
     filename: `${toAssetSlug(project.name)}.nibgrid.zip`,
     bytes: zipBytes,
+    blobSha256s,
   };
 }
 
@@ -254,6 +322,8 @@ export async function importProjectSnapshotToDb(
   readonly spriteCount: number;
   readonly audioCount: number;
   readonly entityCount: number;
+  readonly roomCount: number;
+  readonly blobSha256s: readonly string[];
 }> {
   const verified = await parseAndVerifyProjectSnapshot(zipBytes);
   const { manifest, blobsBySha } = verified;
@@ -267,6 +337,12 @@ export async function importProjectSnapshotToDb(
       database.entities,
       database.blobs,
       database.vaultItems,
+      database.rooms,
+      database.worldGraphs,
+      database.gameDataRegistries,
+      database.narrativeBundles,
+      database.gameDesignSpecs,
+      database.heroSheets,
     ],
     async () => {
       // 1. Deduplicate binaries by SHA-256 against existing DB blobs table
@@ -386,6 +462,17 @@ export async function importProjectSnapshotToDb(
                 },
               }
             : {}),
+          ...(node.lightingBake
+            ? {
+                lightingBake: {
+                  ...node.lightingBake,
+                  normalBlobId: mapBlobId(node.lightingBake.normalBlobId),
+                  ...(node.lightingBake.emissionBlobId
+                    ? { emissionBlobId: mapBlobId(node.lightingBake.emissionBlobId) }
+                    : {}),
+                },
+              }
+            : {}),
         });
         await database.spriteNodes.put(mappedNode);
       }
@@ -418,11 +505,103 @@ export async function importProjectSnapshotToDb(
         await database.entities.put(mappedEntity);
       }
 
+      const roomIdMap = new Map<string, string>();
+      for (const room of manifest.rooms ?? []) {
+        const existingRoom = await database.rooms.get(room.id);
+        const mappedRoomId = existingSameId || existingRoom ? makeId() : room.id;
+        roomIdMap.set(room.id, mappedRoomId);
+        const mappedRoom = StoredRoomRecordSchema.parse({
+          ...room,
+          id: mappedRoomId,
+          projectId: newProjectId,
+          tileSetNodeId: room.tileSetNodeId
+            ? (nodeIdMap.get(room.tileSetNodeId) ?? room.tileSetNodeId)
+            : null,
+          parallaxNodeId: room.parallaxNodeId
+            ? (nodeIdMap.get(room.parallaxNodeId) ?? room.parallaxNodeId)
+            : null,
+          updatedAt: Date.now(),
+        });
+        await database.rooms.put(mappedRoom);
+      }
+
+      if (manifest.worldGraph) {
+        const mappedGraph = WorldGraphSchema.parse({
+          ...manifest.worldGraph,
+          projectId: newProjectId,
+          minimapBlobId: manifest.worldGraph.minimapBlobId
+            ? mapBlobId(manifest.worldGraph.minimapBlobId)
+            : undefined,
+          rooms: manifest.worldGraph.rooms.map((r) => ({
+            ...r,
+            roomId: roomIdMap.get(r.roomId) ?? r.roomId,
+          })),
+          edges: manifest.worldGraph.edges.map((edge) => ({
+            ...edge,
+            fromRoomId: roomIdMap.get(edge.fromRoomId) ?? edge.fromRoomId,
+            toRoomId: roomIdMap.get(edge.toRoomId) ?? edge.toRoomId,
+          })),
+          updatedAt: Date.now(),
+        });
+        await database.worldGraphs.put(mappedGraph);
+      }
+
+      if (manifest.gameDataRegistry) {
+        const mappedData = GameDataRegistrySchema.parse({
+          ...manifest.gameDataRegistry,
+          projectId: newProjectId,
+          updatedAt: Date.now(),
+        });
+        await database.gameDataRegistries.put(mappedData);
+      }
+
+      if (manifest.narrativeBundle) {
+        const mappedNarrative = ProjectNarrativeBundleSchema.parse({
+          ...manifest.narrativeBundle,
+          projectId: newProjectId,
+          updatedAt: timestamp,
+        });
+        await database.narrativeBundles.put(mappedNarrative);
+      }
+
+      if (manifest.gameDesignSpec) {
+        const mappedSpec = GameDesignSpecSchema.parse({
+          ...manifest.gameDesignSpec,
+          projectId: newProjectId,
+          updatedAt: Date.now(),
+        });
+        await database.gameDesignSpecs.put(mappedSpec);
+      }
+
+      for (const sheet of manifest.heroSheets ?? []) {
+        const existingSheet = await database.heroSheets.get(sheet.id);
+        const mappedSheet = HeroSheetPackSchema.parse({
+          ...sheet,
+          id: existingSameId || existingSheet ? makeId() : sheet.id,
+          projectId: newProjectId,
+          turnaround: {
+            frontBlobId: mapBlobId(sheet.turnaround.frontBlobId),
+            ...(sheet.turnaround.sideBlobId
+              ? { sideBlobId: mapBlobId(sheet.turnaround.sideBlobId) }
+              : {}),
+            ...(sheet.turnaround.backBlobId
+              ? { backBlobId: mapBlobId(sheet.turnaround.backBlobId) }
+              : {}),
+          },
+          updatedAt: timestamp,
+        });
+        await database.heroSheets.put(mappedSheet);
+      }
+
+      const blobSha256s = Array.from(blobsBySha.keys()).sort();
+
       return {
         project: nextProject,
         spriteCount: manifest.spriteNodes.length,
         audioCount: manifest.audioAssets.length,
         entityCount: manifest.entities.length,
+        roomCount: (manifest.rooms ?? []).length,
+        blobSha256s,
       };
     },
   );
