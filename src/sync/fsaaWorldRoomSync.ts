@@ -1,9 +1,11 @@
 import type { NibgridRepository } from '../db/database';
 import { generateMultiBiomeCampaign } from '../domain/biomeExpansion';
+import { buildQuestAndBossTelegraphPack } from '../domain/questBossExpansion';
 import type { Project, SpriteNode } from '../domain/schemas';
 import { exportGodotTileSetTres } from '../export/autoTileExporters';
 import { exportBiomeCampaignFiles } from '../export/godotBiomeContentExporter';
 import type { GameKitTemplateId } from '../export/godotGameKitExporter';
+import { exportQuestBossFiles } from '../export/godotQuestBossExporter';
 import { generateGodotPngImport, type VirtualSyncFile } from '../export/godotPrefabAssembler';
 import { assembleGodotRoomFiles } from '../export/godotRoomExporter';
 import { assembleGodotUiKitFiles, bakeBitmapFontFromConfig } from '../export/godotThemeExporter';
@@ -322,6 +324,13 @@ export async function appendRoomsAndWorldSyncFiles(input: {
     });
     const biomeFiles = exportBiomeCampaignFiles(campaignBundle.expansion, project.artBible);
     for (const file of biomeFiles) {
+      if (!deduped.has(file.relativePath)) {
+        deduped.set(file.relativePath, file);
+      }
+    }
+
+    const questBossPack = buildQuestAndBossTelegraphPack(project.id);
+    for (const file of exportQuestBossFiles(questBossPack)) {
       if (!deduped.has(file.relativePath)) {
         deduped.set(file.relativePath, file);
       }

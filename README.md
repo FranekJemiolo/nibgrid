@@ -13,6 +13,7 @@
 - [Quick Start: Zero to Playable Godot 4 Game](#quick-start-zero-to-playable-godot-4-game)
 - [How Nibgrid Works](#how-nibgrid-works)
 - [Screenshots](#screenshots)
+- [Generated Output Quality Assessment](#generated-output-quality-assessment)
   - [Web PWA Studio](#web-pwa-studio)
   - [VS Code Extension & Desktop Workbench](#vs-code-extension--desktop-workbench)
 - [Capability & Use-Case Matrix](#capability--use-case-matrix)
@@ -85,31 +86,54 @@ flowchart LR
 
 ## Screenshots
 
-### Web PWA Studio
+Every core Nibgrid screen below is captured at high DPI (`1440×960 @ 2x`) directly against the production build (`VITE_BASE_PATH=/nibgrid/`).
 
-**Director Studio & GDD-as-Code (`M53/M65`):** 5-stage pipeline ribbon, toggleable ability modules (`Plasma Dash`, `Low-G Double Jump`, `Bulkhead Wall Jump`, `Lightsaber Deflect`), 3-phase `Overseer Mech-9` boss encounter, adaptive stems, 17-node reactive DAG, and live `0 broken res:// refs` graph check:
+### Core Studio Flow: Hub, Wizard & Full-Game Director
 
-![Nibgrid PWA — Director Studio Full-Game Autopilot & GDD-as-Code](docs/screenshots/pwa-director-studio.png)
+| Workspace | Preview | Highlights |
+| :--- | :---: | :--- |
+| **Project Hub (`M1/M28/M63`)** | ![Project Hub](docs/screenshots/feature-01-project-hub.png) | 1-click **Load Crimson Whisker Demo**, project creation, `.nibgrid.zip` snapshots & WebRTC P2P transfer |
+| **Guided Game-to-Godot Wizard** | ![Guided Wizard](docs/screenshots/feature-02-guided-wizard.png) | Step-by-step pitch -> Art Bible -> Vertical Slice -> Godot 4 onboarding flow |
+| **Director Studio & GDD-as-Code (`M53/M65/M74`)** | ![Director Studio](docs/screenshots/feature-03-director-studio.png) | 5-stage pipeline ribbon, diff-based GDD Change Requests, composable abilities, 17-node DAG & `0 broken res:// refs` |
 
-**Ship to Godot 4 (`M51–M70`):** Turnkey `F5` GameKit compiler, **Preserve User Scaffolds**, bidirectional **Pull Godot Tweaks**, **Automated Playtest & Jump-Arc Reachability Triage**, Self-Healing Pre-Flight QA, and 1-click **Storefront Kit (`.zip`)**:
+### Character, Sprites, Lighting & Animation Foundries
 
-![Nibgrid PWA — Ship to Godot, Automated Playtest & Storefront Kit](docs/screenshots/pwa-ship-godot-compiler.png)
+| Workspace | Preview | Highlights |
+| :--- | :---: | :--- |
+| **Art Bible & Palette Ramp (`M2/M6`)** | ![Art Bible](docs/screenshots/feature-04-art-bible.png) | Global OKLab palette ramps, directional top-left lighting lock, grain & `#share=v1.` recipe URLs |
+| **Sprite Studio & Hero Identity Lock (`M3/M75/M80`)** | ![Sprite Studio](docs/screenshots/feature-05-sprite-studio.png) | Multi-ramp Hero Sheet turnaround lock, silhouette IoU consistency checks, and Variant Lineage DAG |
+| **Post-Process Cleanup & Inpaint (`M4/M16`)** | ![Post-Process Inspector](docs/screenshots/feature-06-postprocess-inspector.png) | AI background cutout, de-mixelization, 1px sel-out borders, palette snapping, Mirror-X & mask inpainting |
+| **Normal Map & 2D Lighting Baker (`M9/M66`)** | ![Lighting Baker](docs/screenshots/feature-07-lighting-baker.png) | Sobel-derived 2D tangent normal maps & real-time interactive point-light auditioning |
+| **Pose & 7-Clip MLS Animation (`M10/M17/M81`)** | ![Pose & Animation](docs/screenshots/feature-08-pose-animation.png) | Inverse `9×9` MLS puppet warp & 2-bone IK generating coherent `idle`, `run`, `jump`, `fall`, `attack`, `hurt`, `death` clips |
 
-**Pluggable 10-Task `ModelRouter` (`M40/M65`):** Independently route `planning-composer`, `sprite-inpaint`, `vision-qa`, `audio`, `game-design-architect`, `mechanics-coder`, `level-architect`, `narrative-writer`, `music-composer`, and `playtest-agent` across Google Antigravity ACP/MCP, LiteRT, Ollama, ComfyUI, Cloud BYOK, or `$0.00` Offline Mock:
+### Worlds, Rooms, Parallax & Shaders
 
-![Nibgrid PWA — 10-Task Pluggable ModelRouter](docs/screenshots/pwa-model-router-10task.png)
+| Workspace | Preview | Highlights |
+| :--- | :---: | :--- |
+| **TileMapLayer Room Prototyper (`M29/M58/M69`)** | ![Room Prototyper](docs/screenshots/feature-09-room-prototyper.png) | `TileMapLayer` room painter, `SceneBlueprintV2` one-way catwalks/hazards/mechanisms & live `.tscn` codegen |
+| **World Map & 3-Biome Campaign (`M26/M82/M90`)** | ![World Map & Biomes](docs/screenshots/feature-10-world-map-biomes.png) | 1-click 6-room interconnected campaign across Sunken Courtyard (`rain`), Grotto (`spores`) & Spire (`embers`) with kinematic BFS softlock proof |
+| **Parallax Workshop (`M23`)** | ![Parallax Workshop](docs/screenshots/feature-11-parallax-workshop.png) | Seamless multi-layer horizon/midground/foreground backdrops with atmospheric depth tinting |
+| **Live GLSL / `.gdshader` Studio (`M36`)** | ![Shader Studio](docs/screenshots/feature-12-shader-studio.png) | Real-time Godot 4 fragment shaders (hit-flash, foil, outline, dissolve, dissolve/water) + `.tres` export |
 
-**Agentic Asset Composer (`Cmd+L`, `M38/M54`):** `@`-mention Director Verbs (`create_entity_from_prompt`, `run_preflight_autofix`) with interactive staged Visual Diffs and Dexie rollback checkpoints:
+### Entities, Data Foundry, Audio, Dialogue, Quests & Bosses
 
-![Nibgrid PWA — Director Composer Staged Visual Diffs](docs/screenshots/pwa-director-composer.png)
+| Workspace | Preview | Highlights |
+| :--- | :---: | :--- |
+| **Entities Hub & Prompt-to-Prefab (`M31/M68/M84`)** | ![Entities Hub](docs/screenshots/feature-13-entities-hub.png) | Prompt-to-Entity Godot `.tscn` assembly, hitboxes/hurtboxes, sockets, and 4 Game-Feel presets (`Tight`/`Floaty`/`Heavy`/`Mario`) |
+| **Data Foundry (`M59/M85`)** | ![Data Foundry](docs/screenshots/feature-14-data-foundry.png) | Typed JSON items, upgrades, quests & loot tables with bidirectional Godot `res://data/` sync |
+| **Audio Foundry & Stem Adaptive SFX (`M12/M64/M83`)** | ![Audio Foundry](docs/screenshots/feature-15-audio-foundry.png) | Procedural 22.05 kHz WAV foley (`jump`, `hit`, `pickup`, `boss_phase`), LUFS normalization & adaptive `explore`/`combat`/`boss` stems |
+| **Dialogue, Localization, Quests & Boss Telegraphs (`M47/M60/M91`)** | ![Dialogue, Quests & Boss Telegraphs](docs/screenshots/feature-16-dialogue-quests.png) | Branching dialogue CSV matrix, glyph/overflow audits, plus M91 multi-step NPC quests (`quest_chains.json`) & multi-phase boss telegraphs (`boss_telegraphs.json`) |
 
-**Dialogue & Localization Studio (`M47/M60`):** Branching dialogue graph, multi-locale translation CSV matrix, and live M24 glyph-coverage + M33 UI text-overflow audits:
+### Audit, Preset Packs, Vault Security, ModelRouter, Composer & Release
 
-![Nibgrid PWA — Dialogue & Localization Studio](docs/screenshots/pwa-dialogue-l10n.png)
-
-**Project Hub (`M1/M28/M63`):** 1-click **Load Crimson Whisker Demo**, **Director Studio** entry, `.nibgrid.zip` snapshots, and WebRTC P2P transfers:
-
-![Nibgrid PWA — Project Hub](docs/screenshots/pwa-project-hub.png)
+| Workspace | Preview | Highlights |
+| :--- | :---: | :--- |
+| **Audit Matrix & Style Health Guardrails (`M33/M86`)** | ![Audit Matrix](docs/screenshots/feature-17-audit-style-health.png) | Cross-asset palette lock, 1px outline variance, light-angle alignment, pixel grid checks & Auto-Heal Pre-Flight |
+| **Global Vault & Curated Preset Packs (`M89`)** | ![Vault & Preset Packs](docs/screenshots/feature-18-vault-preset-packs.png) | Versioned `.nibgrid-pack.zip` starter packs (`16-Bit Metroidvania`, `Cozy Pastel Farm`, `1-Bit Dungeon`, `Neon Cyber Shmup`, `HD Storybook`) |
+| **Encrypted Provider Vault (`M71/M72/M78`)** | ![Provider Vault](docs/screenshots/feature-19-provider-vault.png) | AES-GCM + PBKDF2 passphrase-encrypted IndexedDB credentials, Ollama/OpenRouter/Groq/ComfyUI presets & real health pings |
+| **10-Task `ModelRouter` & Cost Ledger (`M40/M73`)** | ![ModelRouter & Cost Ledger](docs/screenshots/feature-20-models-cost-ledger.png) | Enforced per-task routing (`getProviderForTask`), live latency/cost ledger, hard budget cap & Antigravity MCP config generator |
+| **Agentic Asset Composer (`Cmd+L`, `M38/M54`)** | ![Agentic Composer](docs/screenshots/feature-21-agent-composer.png) | `@`-mention Studio tools & Director verbs (`create_entity_from_prompt`, `run_preflight_autofix`) with staged Visual Diffs & Dexie checkpoints |
+| **Ship to Godot 4 & Release Readiness (`M51–M89`)** | ![Ship & Release Readiness](docs/screenshots/feature-22-ship-release-readiness.png) | Turnkey `F5` compiler, Bidirectional Pull, Jump-Arc Playtest Triage, Live Godot Link, Storefront Kit `.zip` & 100% Readiness checklists |
 
 ### VS Code Extension & Desktop Workbench
 
@@ -119,7 +143,23 @@ Nibgrid Studio running directly inside Visual Studio Code (`packages/vscode-exte
 
 ![Nibgrid VS Code Extension — Project Hub](docs/screenshots/vscode-project-hub.png)
 
-_Regenerate PWA screenshots against a local preview (`VITE_BASE_PATH=/nibgrid/ npm run build && npx vite preview --port 4173 --strictPort`, then `SHOT_URL=http://127.0.0.1:4173/nibgrid/ node scripts/capture-readme-screenshots.mjs`) or GitHub Pages (`SHOT_URL=https://franekjemiolo.github.io/nibgrid/ node scripts/capture-readme-screenshots.mjs`), and regenerate VS Code screenshots against local Visual Studio Code (`npm run build:ext && node scripts/capture-vscode-screenshot.mjs`)._
+_Regenerate all 22 feature screenshots against a local preview (`VITE_BASE_PATH=/nibgrid/ npm run build && node scripts/capture-readme-screenshots.mjs`) or VS Code workbench (`npm run build:ext && node scripts/capture-vscode-screenshot.mjs`)._
+
+---
+
+## Generated Output Quality Assessment
+
+We evaluate Nibgrid's generated artifacts both quantitatively (`node scripts/run-ts-script.mjs scripts/assess-generated-quality.ts`) and via direct visual inspection in [docs/QUALITY_ASSESSMENT.md](docs/QUALITY_ASSESSMENT.md).
+
+- **Visual Art (`richPixelArt.ts` + `styleHealth.ts`):** Mean **96/100** Style Health across 6 asset classes (`hero`, `enemy`, `boss`, `breakable-crate`, `prop`, `biome-tile`), **100%** Art Bible palette lock, uniform `1.00px–1.05px` dark outer borders, and **+0.978 to +0.999** tangent-normal directional lighting correlation (`top-left`).
+- **7-Clip MLS Animation Coherence (`animationSetCore.ts`):** **7/7** coherent animation clips spanning **29 frames** (`idle` 4f, `run` 6f, `jump` 4f, `fall` 3f, `attack` 5f, `hurt` 3f, `death` 4f) with bounded inter-frame warping deltas (`<= 0.1806`).
+- **Gameplay, Quests & Audio Output:** **6/6** multi-biome rooms pass kinematic jump-arc BFS (`worldReachableOk: true`, `rain` / `spores` / `embers`, `5` loot drops, `2` NPC quests, `3` boss telegraphs, `15` exported campaign/quest files, `0 broken res:// refs`), alongside 22.05 kHz WAV cues (`jump` `-3.11 LUFS`, `hit` `-3 LUFS`, `pickup` `-3.04 LUFS`, `boss_phase` `-3 LUFS`) and stems (`explore` `-7.02 LUFS`, `combat` `-7 LUFS`, `boss` `-7.1 LUFS`).
+
+| `hero` (100%) | `enemy` (100%) | `boss` (88%) | `breakable-crate` (100%) | `prop` (88%) | `biome-tile` (100%) |
+| :---: | :---: | :---: | :---: | :---: | :---: |
+| ![hero](docs/screenshots/samples/hero-shaded.png) | ![enemy](docs/screenshots/samples/enemy-shaded.png) | ![boss](docs/screenshots/samples/boss-shaded.png) | ![breakable-crate](docs/screenshots/samples/breakable-crate.png) | ![prop](docs/screenshots/samples/prop-lantern.png) | ![biome-tile](docs/screenshots/samples/biome-tile.png) |
+
+**Honest Visual Critique (`$0.00` Offline Procedural vs. Live GenAI):** Offline procedural synthesis (`richPixelArt.ts`) guarantees 100% palette lock, crisp sel-out borders, zero stray fringes, and millisecond grayboxing (`$0.00`), producing clear geometric tiles/crates and chibi silhouettes—though complex props (`prop-lantern`, `boss`) look stylistically abstract (e.g., pawn-like contours) and emit `gridSeverity: warn` pixel advisories. For final illustrated key art and rich multi-limb sprites, route `sprite-inpaint` to **Gemini BYOK** or **Local ComfyUI (ControlNet)** via the 10-task `ModelRouter`. Full per-clip and per-asset metrics are published in [docs/QUALITY_ASSESSMENT.md](docs/QUALITY_ASSESSMENT.md).
 
 ---
 
@@ -635,7 +675,7 @@ const pop = new BitmapText({
 - **Closed-Loop Godot `4.3+` Compiler, Composable Components & Multi-Biome Campaigns (`src/export/`, `src/sync/`, `src/domain/biomeExpansion.ts`, `src/processing/richPixelArt.ts`):** Assembles `project.godot`, `main.tscn`, `export_presets.cfg` (including a single-threaded no-COEP **Web** preset with `gl_compatibility` rendering), decoupled `EventBus.gd`, 12 composable component nodes + `BreakableCrateComponent.gd` + `WeatherAmbienceController.gd` + `data/loot_table.json` + `data/biomes.json` across 3-biome (`rain`, `spores`, `embers`) 6-room campaigns paired with `$0.00` multi-ramp palette-locked procedural art (`richPixelArt.ts`), modular abilities + routed `mechanics-coder` 3-attempt GDScript compile-repair synthesis (`directorMechanicsPipeline.ts` / `mechanicsCoderAdapter.ts` with deterministic Godot 4 fallback + `tests/abilities/test_*.tscn` self-tests), `BossController.gd`, `SceneMechanism.gd`, `InventoryQuestManager.gd`, `SfxManager.gd`, adaptive `MusicManager.gd` (`explore -> combat -> boss`), `CutsceneRunner.gd`, multi-slot `SaveManager.gd` v2, real `audio/sfx_*.wav` + `audio/music_*.wav` export, seeded `rogueliteRoomGenerator.ts` dungeons, and `SceneBlueprintV2` rooms across **7** unified genres verified by `validateGodotSceneGraph()` (`0 broken res:// refs`), `deriveAssetManifest()` + `runAssetManifestBatchFill()`, shared `FeelProfile` presets (`Tight`, `Floaty`, `Heavy`, `Mario`), `auditRoomReachability()`, token-paired Live Godot Link WebSocket bridge (`addons/nibgrid_link`), `scaffold-once` sync, `.nibgrid_sync_delta.json` back-sync, and in-studio **"Play here"** Web preview iframe (`WebPlayPreviewPanel.tsx`).
 - **Input-Driven Headless Playtest, 1-Click 4-Platform Release & itch.io (`src/export/releasePipeline.ts`, `src/providers/githubReleaseTransport.ts`):** Bundles `addons/nibgrid_autotest/run_bot.gd` alongside per-room `bot_plans.json` to execute all 12 component self-tests plus any synthesized `tests/abilities/*.tscn` custom ability self-tests (`customAbilitySelfTests`), verify jump-apex parity (`jumpApexDeltaPx <= 2.0 px`), check player `AnimatedSprite2D` 7-clip coverage, drive live `EventBus` gameplay SFX (`jump`, `hit`, `pickup`, `death`, `boss_phase`) + adaptive `MusicManager` transitions (`explore -> combat -> boss`), and simulate scripted `Input.action_press` sequences + 8-way top-down steering / AI fallback at 60 Hz across all project rooms (`rooms_completed === rooms_total`), `audio_events`, `music_transitions`, failure PNG capture, and per-cell `heatmap`/`stuckCoords` inside real Godot `4.3` headless (`playtest_report.json` + 7-template `godot-template-matrix` + `--with-grappling-hook` CI check), exports and boots single-threaded HTML5/WASM builds in Playwright without COEP/COOP (`godot-web-export-smoke`), renders a Room Builder heatmap overlay with 1-click bridge/gap auto-fix + triage directives in **Ship to Godot**, rasterizes palette-locked Steam/itch.io capsule PNGs (`storefrontKitExporter.ts`), and dispatches `export-game.yml` with a Vault-stored GitHub PAT (or triggers local desktop Godot release via `HostAdapter`) to build all **4** target platforms (`Web`, `Windows Desktop`, `macOS`, `Linux/X11`) + `CHANGELOG.md` + `playtest_report.json` + itch.io `butler push --dry-run`/live channel upload (`godot-release-pipeline-smoke`).
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for module-by-module design notes and [JOURNAL.md](JOURNAL.md) for the complete milestone log (Milestones 0–90).
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for module-by-module design notes and [JOURNAL.md](JOURNAL.md) for the complete milestone log (Milestones 0–91).
 
 ---
 
@@ -668,7 +708,7 @@ VITE_BASE_PATH=/nibgrid/ npm run build
 
 | Workflow | Purpose |
 | :--- | :--- |
-| `.github/workflows/ci.yml` | Runs `verify` (lint with `max-lines: 1000`, typecheck, format check, parity gate, `120` unit test files, Python bridge tests, `100` Chromium Playwright E2E tests, GitHub Pages build) AND Godot `4.3-stable` headless smoke, 7-template matrix, web export, and 4-platform release pipeline checks. |
+| `.github/workflows/ci.yml` | Runs `verify` (lint with `max-lines: 1000`, typecheck, format check, parity gate, `122` unit test files / `429` unit tests, Python bridge tests, `103` Chromium Playwright E2E tests, GitHub Pages build) AND Godot `4.3-stable` headless smoke, 7-template matrix, web export, and 4-platform release pipeline checks. |
 | `.github/workflows/capstone.yml` | Runs `capstone-e2e` (`tests/e2e/capstone-acceptance-e2e.spec.ts`: `$0.00` local Ollama + ComfyUI Frog Knight vs Crab King flow through Live Link `< 1s`, Feel `< 2s`, Web Preview `< 10s`, Storefront Kit, and `100%` Readiness) plus `capstone-godot-headless` (`Godot 4.3` `--import`, `--check-only`, `run_bot.gd`, 4-platform presets, and `butler push --dry-run`). |
 | `.github/workflows/nightly-live-contracts.yml` | Runs daily live/stub provider contract verification (`scripts/run-live-provider-contracts.ts`) for `GeminiProvider` (`x-goog-api-key`, 0 `?key=`) and `ComfyUiProvider` (`/system_stats`) with `redactSecrets()`. |
 | `.github/workflows/ci-parity.yml` | Verifies SemVer lockstep, telemetry disabled flags, desktop dry-run staging, `.vsix` verification, and PWA + E2E parity gates. |

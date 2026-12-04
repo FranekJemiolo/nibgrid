@@ -10,7 +10,11 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { db } from '../../db/database';
+import { db, repository } from '../../db/database';
+import {
+  buildQuestAndBossTelegraphPack,
+  type QuestBossPack,
+} from '../../domain/questBossExpansion';
 import { bakeBitmapFontFromConfig } from '../../export/godotThemeExporter';
 import {
   exportGodotTranslationCsv,
@@ -45,6 +49,7 @@ import {
   syncFilesToGodotDirectory,
 } from '../../sync/fsaaSyncEngine';
 import { DialogueLocalizationMatrix } from './DialogueLocalizationMatrix';
+import { QuestTelegraphPanel } from './QuestTelegraphPanel';
 
 const EMOTIONS: readonly PortraitEmotion[] = ['neutral', 'happy', 'angry', 'surprised', 'sad'];
 
@@ -93,6 +98,31 @@ export function DialogueLocalizationPanel() {
   const [newNodeId, setNewNodeId] = useState('');
   const [newNodeSpeaker, setNewNodeSpeaker] = useState('gate_guard');
   const [newNodeEmotion, setNewNodeEmotion] = useState<PortraitEmotion>('angry');
+  const [questBossPack, setQuestBossPack] = useState<QuestBossPack>(() =>
+    buildQuestAndBossTelegraphPack(activeProject?.id ?? 'default'),
+  );
+
+  useEffect(() => {
+    const pid = activeProject?.id;
+    if (!pid) return;
+    let cancelled = false;
+    void repository.getGameDesignSpec(pid).then((spec) => {
+      if (!cancelled) {
+        setQuestBossPack(buildQuestAndBossTelegraphPack(pid, spec ?? null));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeProject?.id]);
+
+  const handleRegenerateQuestsAndTelegraphs = () => {
+    const pid = activeProject?.id;
+    if (!pid) return;
+    void repository.getGameDesignSpec(pid).then((spec) => {
+      setQuestBossPack(buildQuestAndBossTelegraphPack(pid, spec ?? null));
+    });
+  };
   const [newNodeTextKey, setNewNodeTextKey] = useState('');
   const [newNodeEnText, setNewNodeEnText] = useState('');
   const [newNodePlText, setNewNodePlText] = useState('');
@@ -852,6 +882,11 @@ export function DialogueLocalizationPanel() {
           }}
         />
       </div>
+
+      <QuestTelegraphPanel
+        pack={questBossPack}
+        onRegenerate={handleRegenerateQuestsAndTelegraphs}
+      />
     </div>
   );
 }

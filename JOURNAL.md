@@ -1383,6 +1383,31 @@
 - `npm run test:e2e`: passed (`102/102` Chromium Playwright tests including `tests/e2e/m90-biome-content-expansion-e2e.spec.ts` and `tests/e2e/capstone-acceptance-e2e.spec.ts`).
 - `VITE_BASE_PATH=/nibgrid/ npm run build`, `npm run build:ext`, and `npm run export:demo-godot -- /tmp/nibgrid-m90-verify`: passed (`0 broken refs`).
 
+---
+
+## Milestone 91: NPC Quest Chains, Multi-Phase Boss Telegraphs, Full 22-Screen Showcase & Quality Assessment
+
+**Date:** 2026-12-04
+
+### Goal
+
+Extend the Nibgrid content pipeline with structured NPC quest chains and multi-phase boss telegraph sheets exported to Godot 4.3+, capture crisp high-DPI (`1440×960 @ 2x`) screenshots showcasing every Nibgrid workspace in `README.md`, and run an objective quantitative + qualitative quality audit of Nibgrid's generated artifacts.
+
+### Architectural Decisions & Trade-Offs
+
+- **NPC Quest Chains & Multi-Phase Boss Telegraphs (`src/domain/questBossExpansion.ts`, `src/export/godotQuestBossExporter.ts`, `src/sync/fsaaWorldRoomSync.ts`, `src/ui/narrative/QuestTelegraphPanel.tsx`, `src/ui/narrative/DialogueLocalizationPanel.tsx`):** Added Zod-typed `QuestChainSchema` and `BossTelegraphPatternSchema` synthesizing multi-step NPC quests (`collect`, `reach`, `defeat`, `talk` steps bound to real campaign rooms, items, and biome foes) and multi-phase boss telegraph cue sheets. Exported `data/quest_chains.json`, `data/boss_telegraphs.json`, and `scripts/systems/QuestChainOverlay.gd` (`F3` HUD tracker & boss cue handler), synced atomically with World/Room export (`0 broken res:// refs`).
+- **22-Screen Feature Screenshot Suite (`scripts/capture-readme-screenshots.mjs`, `docs/screenshots/feature-01..22.png`):** Expanded the automated Playwright harness to capture all 22 core Nibgrid workspaces against the built PWA at `1440×960 @ 2x` (with dedicated fresh-project isolation for `feature-10-world-map-biomes.png` so multi-biome expansion renders a clean 6-room reachable graph with zero overlap or stale warning bleed) and documented all 22 workspaces in `README.md`.
+- **Generated Output Quality Assessment (`scripts/assess-generated-quality.ts`, `docs/QUALITY_ASSESSMENT.md`, `docs/screenshots/samples/*.png`):** Measured Style Health across 6 asset classes (**96/100** mean, **100%** Art Bible palette compliance, **1.00px–1.05px** dark sel-out outlines, tangent lighting dot **+0.978 to +0.999**), `7/7` coherent MLS puppet-warp animation clips (`29` frames), `6/6` reachable multi-biome rooms (`3` biomes, `5` loot drops, `2` quests, `3` boss telegraphs, `15` exported content files), and procedural WAV telemetry (`-3.11` to `-3.00 LUFS` SFX, `-7.10` to `-7.00 LUFS` music stems), alongside an honest visual critique contrasting `$0.00` geometric/chibi procedural silhouettes with live **Gemini BYOK** and **ComfyUI ControlNet** workflows.
+
+### Verification Results
+
+- `grep -rn "?key=" src packages --include='*.ts'`: `0` matches.
+- `npm run format:check`, `npm run typecheck`, `npm run lint`, `npm run verify:parity`: all passed (`0` errors).
+- `npm run test:unit`: passed (`122` test files, `429/429` tests, including `tests/unit/m91-quests-telegraphs-quality.test.ts`).
+- `python3 -m unittest tests/unit/test_nibgrid_bridge.py -v`: passed (`6/6` tests).
+- `npm run test:e2e`: passed (`103/103` Chromium Playwright tests including `tests/e2e/m91-quests-telegraphs-e2e.spec.ts` and `tests/e2e/capstone-acceptance-e2e.spec.ts`).
+- `VITE_BASE_PATH=/nibgrid/ npm run build`, `npm run build:ext` (`5` commands, `3` custom editors, `14` MCP tools), and `npm run export:demo-godot -- /tmp/nibgrid-m91-verify` (`223` files, `153` checked references, `0 brokenReferences`): passed.
+
 
 
 
