@@ -812,6 +812,12 @@ All image-manipulation stages operate on raw `Uint8ClampedArray` buffers in `src
 - **Zero-Cost Full-Journey Playwright Suite (`tests/e2e/capstone-acceptance-e2e.spec.ts`):** Intercepts local Ollama (`127.0.0.1:11434/v1/*`), ComfyUI (`127.0.0.1:8188/*` + `/ws`), Live Godot Link WebSocket (`ws://127.0.0.1:41789`), single-threaded Web Play preview (`127.0.0.1:41799`), and GitHub `workflow_dispatch` to validate the entire pitch-to-ship workflow (`Frog Knight: Flooded Castle`) with `$0.00` ledger cost, `100%` M76 asset coverage, 7-clip ComfyUI ControlNet animation generation, Live Link `< 1s` push, Feel tuning `< 2s` live GDScript update, COEP-free interactive Web preview `< 10s`, Storefront Kit ZIP export, and `100%` Game Readiness Score.
 - **Dedicated Capstone CI Workflow (`.github/workflows/capstone.yml`):** Executes `capstone-e2e` alongside `capstone-godot-headless` (Godot `4.3-stable` `--import`, `--check-only`, `run_bot.gd` custom ability & 12-component verification, 4-platform `export_presets.cfg` assertion, and itch.io `butler push --dry-run`).
 
+## 159. Multi-Biome 6-Room Campaign Expansion & Shaded Procedural Pixel Art (Milestone 90)
+
+- **Multi-Ramp Shaded Procedural Pixel Art (`src/processing/richPixelArt.ts`):** Upgrades `$0.00` offline asset synthesis (`hero`, `enemy`, `boss`, `prop`, `breakable-crate`, `biome-tile`) with tangent-surface directional lighting (`ArtBible.lighting`), clean 1px dark sel-out borders, 100% Art Bible palette quantization (`measurePaletteCompliance === 1.0`), and native `1×` grid alignment scoring `>= 85%` in `evaluateSpriteStyleHealth()`.
+- **Multi-Biome 6-Room Campaign, Loot Table & Godot 4.3+ Runtime (`src/domain/biomeExpansion.ts`, `src/export/godotBiomeContentExporter.ts`, `src/sync/fsaaWorldRoomSync.ts`, `src/ui/world/WorldMapPanel.tsx`):** Generates a 3-biome (`Sunken Courtyard` rain, `Bioluminescent Grotto` spores, `Clockwork Spire` embers), 6-room interconnected campaign passing `auditRoomReachability()` + `auditWorldReachability()` (`0` softlocks) alongside `data/loot_table.json`, `data/biomes.json`, `BreakableCrateComponent.gd`, `WeatherAmbienceController.gd`, shaded biome tiles/crates, and auto-seeded biome enemies/boss so World Map expansion yields `0 broken res:// refs`.
+
+
 
 
 

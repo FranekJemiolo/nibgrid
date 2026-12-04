@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Compass, Sparkles, ZoomIn, ZoomOut } from 'lucide-react';
 import { WorldMapSidebar } from './WorldMapSidebar';
-import { db, repository } from '../../db/database';
+import { db, OFFLINE_MOCK_PROVIDER_ID, repository } from '../../db/database';
+import { generateMultiBiomeCampaign } from '../../domain/biomeExpansion';
+import { EntityDefinitionSchema } from '../../domain/entitySchema';
+import { SpriteNodeSchema } from '../../domain/schemas';
+import { encodeRgbaToPngBytes, rgbaToPngBlob } from '../../processing/png';
+import { synthesizeRichShadedSprite } from '../../processing/richPixelArt';
 import {
   parseAndClampRoomBlueprint,
   sanitizeRoomSlug,
   type StoredRoomRecord,
 } from '../../processing/roomLayoutCore';
-import { rgbaToPngBlob } from '../../processing/png';
 import { generateMockRoomBlueprint } from '../../providers/roomPrototyperAdapter';
 import { useAppStore } from '../../store/useAppStore';
 import { collectProjectGodotSyncFiles, syncFilesToGodotDirectory } from '../../sync/fsaaSyncEngine';
@@ -107,9 +111,12 @@ export function WorldMapPanel() {
     audioAssets,
     worldGraph,
     saveRoomRecord,
+    saveEntityRecord,
     saveWorldGraphRecord,
     commitWorldGraphMinimap,
     setFocusedRoomId,
+    refreshSpriteNodes,
+    refreshEntities,
     refreshSyncTarget,
     navigate,
   } = useAppStore();
@@ -144,6 +151,7 @@ export function WorldMapPanel() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isBaking, setIsBaking] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [biomeCampaignSummary, setBiomeCampaignSummary] = useState<string | null>(null);
 
   const minimapCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const draggingRoomRef = useRef<{
@@ -374,6 +382,93 @@ export function WorldMapPanel() {
         ? `Audit passed: ${auditReport.reachableRoomIds.length}/${effectiveGraph.rooms.length} rooms reachable with 0 softlocks.`
         : `Audit found issues (${auditReport.unreachableRoomIds.length} unreachable, ${auditReport.softlockTrapRoomIds.length} softlock traps).`,
     );
+  };
+
+  const handleExpandMultiBiomeCampaign = async () => {
+    if (!activeProject) return;
+    setErrorMsg(null);
+    const bundle = generateMultiBiomeCampaign({
+      projectId: activeProject.id,
+      title: activeProject.name,
+      seed: 90,
+    });
+
+    const existingSlugs = new Set(entities.map((e) => e.slug));
+    const biomeById = new Map(bundle.expansion.biomes.map((b) => [b.id, b]));
+    const seededSlugs = new Set<string>();
+    for (const assignment of bundle.expansion.rooms) {
+      const biome = biomeById.get(assignment.biomeId);
+      for (const slug of assignment.enemySlugs) {
+        if (existingSlugs.has(slug) || seededSlugs.has(slug)) continue;
+        seededSlugs.add(slug);
+        const isBoss = slug.includes('boss');
+        const rgba = synthesizeRichShadedSprite({
+          width: 48,
+          height: 48,
+          subject: isBoss ? 'boss' : 'enemy',
+          palette: biome?.paletteHex ?? activeProject.artBible.palette,
+          lighting: activeProject.artBible.lighting,
+          seed: seededSlugs.size * 37 + 90,
+        });
+        const pngBytes = encodeRgbaToPngBytes(rgba.data, rgba.width, rgba.height);
+        const blob = await repository.storeBlobDeduplicated(pngBytes, 'image/png');
+        const nodeId = globalThis.crypto.randomUUID();
+        const nowIso = new Date().toISOString();
+        const node = SpriteNodeSchema.parse({
+          id: nodeId,
+          projectId: activeProject.id,
+          parentId: null,
+          kind: 'generation',
+          assetClass: 'character',
+          imageBlobId: blob.id,
+          processedBlobId: blob.id,
+          sketchSha256: blob.sha256,
+          generationMeta: {
+            providerId: OFFLINE_MOCK_PROVIDER_ID,
+            modelId: 'm90-rich-pixel',
+            seed: seededSlugs.size * 37 + 90,
+            adherence: 'strict',
+            promptDelta: slug,
+            compiledPrompt: `${slug} (${biome?.name ?? 'citadel'})`,
+            createdAt: nowIso,
+          },
+        });
+        await repository.saveSpriteNode(node);
+        const displayName = slug
+          .split('_')
+          .map((w) => (w[0] ? `${w[0].toUpperCase()}${w.slice(1)}` : ''))
+          .join(' ');
+        await saveEntityRecord(
+          EntityDefinitionSchema.parse({
+            id: globalThis.crypto.randomUUID(),
+            projectId: activeProject.id,
+            slug,
+            displayName,
+            bodyType: 'CharacterBody2D',
+            resSubpath: 'entities',
+            clips: [{ name: 'idle', spriteNodeId: nodeId, fps: 8, loop: true }],
+            primarySpriteNodeId: nodeId,
+            audioAssetIds: [],
+            includeNormalMap: false,
+            updatedAt: Date.now(),
+          }),
+        );
+      }
+    }
+    if (seededSlugs.size > 0) {
+      await Promise.all([refreshSpriteNodes(activeProject.id), refreshEntities(activeProject.id)]);
+    }
+
+    for (const roomRec of bundle.rooms) {
+      await saveRoomRecord(roomRec);
+    }
+    await saveWorldGraphRecord(bundle.worldGraph);
+    setSelectedRoomId(bundle.worldGraph.rooms[0]?.roomId ?? '');
+    setAuditRunCount((c) => c + 1);
+    const weathers = bundle.expansion.biomes.map((b) => b.weather).join('/');
+    const summary = `${bundle.expansion.biomes.length} biomes · ${bundle.rooms.length} reachable rooms · ${weathers} · loot_table.json (${bundle.expansion.lootTable.entries.length} drops)`;
+    setBiomeCampaignSummary(summary);
+    setStatusNotice(`Expanded 3-biome campaign: ${summary}`);
   };
 
   const handleBakeMinimap = async () => {
@@ -770,6 +865,8 @@ export function WorldMapPanel() {
         minimapCanvasRef={minimapCanvasRef}
         isBaking={isBaking}
         isSyncing={isSyncing}
+        biomeCampaignSummary={biomeCampaignSummary}
+        onExpandMultiBiomeCampaign={handleExpandMultiBiomeCampaign}
         onRunAudit={handleRunAudit}
         openRoomInBuilder={openRoomInBuilder}
         onToggleStart={handleToggleStart}

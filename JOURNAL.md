@@ -1364,6 +1364,26 @@
 - `npm run test:e2e`: passed (`101/101` Chromium Playwright tests including `tests/e2e/capstone-acceptance-e2e.spec.ts` in `3.8s`, `0` console/CSP/page errors).
 - `VITE_BASE_PATH=/nibgrid/ npm run build` & `npm run build:ext`: passed.
 
+---
+
+## Milestone 90 (2026-12-04): Multi-Biome 6-Room Campaign Expansion, Loot Table, Weather Runtime & Shaded Procedural Art
+
+### Architectural Decisions & Trade-Offs
+
+- **Directional Multi-Ramp Procedural Pixel Art (`src/processing/richPixelArt.ts`):** Added `synthesizeRichShadedSprite()` covering `hero`, `enemy`, `boss`, `prop`, `breakable-crate`, and `biome-tile` silhouettes with Art Bible directional lighting alignment, uniform 1px dark outer borders, non-periodic contour modulation so `detectPixelGrid()` keeps native `1×` alignment, and 100% palette compliance (`score >= 85%` in `evaluateSpriteStyleHealth()`).
+- **3-Biome 6-Room Campaign, Loot Table & Godot 4.3+ Systems (`src/domain/biomeExpansion.ts`, `src/export/godotBiomeContentExporter.ts`, `src/sync/fsaaWorldRoomSync.ts`, `src/ui/world/WorldMapPanel.tsx`, `src/ui/world/WorldMapSidebar.tsx`):** Added `generateMultiBiomeCampaign()` spanning `Sunken Courtyard` (`rain`), `Bioluminescent Grotto` (`spores`), and `Clockwork Spire` (`embers`) across 6 interconnected rooms verified by `auditRoomReachability()` and `auditWorldReachability()`. Exports `data/loot_table.json`, `data/biomes.json`, `scripts/components/BreakableCrateComponent.gd`, `scripts/systems/WeatherAmbienceController.gd`, and shaded PNG + `.import` files cleanly, and auto-seeds missing biome creature entities (`sentry_patrol`, `spore_lurker`, `clockwork_knight`, `overseer_boss`) from World Map (`expand-multibiome-btn`) with `0 broken res:// refs`.
+- **Capstone CI Runner Timing Fix (`tests/e2e/capstone-acceptance-e2e.spec.ts`):** Updated the Live Link push E2E assertion to check the protocol round-trip ack latency (`in 18ms)`) while giving Playwright DOM polling 5s headroom on 2-vCPU CI runners so both `CI` and `CI Parity` pass without timing flake.
+
+### Verification Results
+
+- `grep -rn "?key=" src packages --include='*.ts'`: `0` matches.
+- `npm run format:check`, `npm run typecheck`, `npm run lint`, `npm run verify:parity`: all passed (`0` errors).
+- `npm run test:unit`: passed (`121` test files, `427/427` tests, including `tests/unit/m90-biome-content-expansion.test.ts`).
+- `python3 -m unittest tests/unit/test_nibgrid_bridge.py -v`: passed (`6/6` tests).
+- `npm run test:e2e`: passed (`102/102` Chromium Playwright tests including `tests/e2e/m90-biome-content-expansion-e2e.spec.ts` and `tests/e2e/capstone-acceptance-e2e.spec.ts`).
+- `VITE_BASE_PATH=/nibgrid/ npm run build`, `npm run build:ext`, and `npm run export:demo-godot -- /tmp/nibgrid-m90-verify`: passed (`0 broken refs`).
+
+
 
 
 

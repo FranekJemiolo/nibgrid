@@ -1,6 +1,8 @@
 import type { NibgridRepository } from '../db/database';
+import { generateMultiBiomeCampaign } from '../domain/biomeExpansion';
 import type { Project, SpriteNode } from '../domain/schemas';
 import { exportGodotTileSetTres } from '../export/autoTileExporters';
+import { exportBiomeCampaignFiles } from '../export/godotBiomeContentExporter';
 import type { GameKitTemplateId } from '../export/godotGameKitExporter';
 import { generateGodotPngImport, type VirtualSyncFile } from '../export/godotPrefabAssembler';
 import { assembleGodotRoomFiles } from '../export/godotRoomExporter';
@@ -311,6 +313,18 @@ export async function appendRoomsAndWorldSyncFiles(input: {
     });
     for (const file of worldFiles) {
       deduped.set(file.relativePath, file);
+    }
+
+    const campaignBundle = generateMultiBiomeCampaign({
+      projectId: project.id,
+      title: project.name,
+      ...(gameKitTemplate ? { templateId: gameKitTemplate } : {}),
+    });
+    const biomeFiles = exportBiomeCampaignFiles(campaignBundle.expansion, project.artBible);
+    for (const file of biomeFiles) {
+      if (!deduped.has(file.relativePath)) {
+        deduped.set(file.relativePath, file);
+      }
     }
   }
 
