@@ -36,6 +36,17 @@ const BRIDGE_PORT = 4188;
 const BRIDGE_TOKEN = 'nbg_live_demo_session_token_v3';
 
 function findFfmpegBinary() {
+  // Prefer a full system ffmpeg (has PNG decoder); Playwright's bundled build is minimal.
+  try {
+    const sys = execFileSync(process.platform === 'win32' ? 'where' : 'which', ['ffmpeg'], {
+      encoding: 'utf8',
+    })
+      .trim()
+      .split('\n')[0];
+    if (sys) return sys;
+  } catch {
+    // fall through to Playwright's bundled ffmpeg
+  }
   const candidates = [];
   const cacheRoots = [
     join(homedir(), 'Library/Caches/ms-playwright'),

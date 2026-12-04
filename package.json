@@ -14,6 +14,8 @@
     "format": "prettier --no-error-on-unmatched-pattern --write \"src/**/*.{ts,tsx,css}\" \"packages/**/*.{ts,tsx}\" \"packages/*/scripts/**/*.ts\" \"desktop/scripts/**/*.ts\" \"scripts/**/*.ts\" \"tests/**/*.ts\"",
     "typecheck": "tsc --noEmit",
     "verify:parity": "node --experimental-strip-types scripts/verify-parity.ts && node --experimental-strip-types scripts/verify-routing.ts",
+    "setup:demo": "node scripts/setup-demo-tools.mjs",
+    "capture:demo": "node scripts/capture-demo-video.mjs",
     "export:demo-godot": "node scripts/run-export-demo-godot.mjs",
     "build:web-preview": "node --experimental-strip-types scripts/build-web-preview.ts",
     "test:unit": "vitest run",

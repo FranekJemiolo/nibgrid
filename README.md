@@ -54,6 +54,18 @@ Watch **Google Antigravity × Nibgrid** draw a rough cat-and-lightsaber sketch l
 
 > **[▶ Open Interactive Chaptered Player](https://franekjemiolo.github.io/nibgrid/demo/)** · **[Download HD MP4 (14.8 MiB)](public/demo/nibgrid-demo.mp4)** · **[Download HD WebM (23.0 MiB)](public/demo/nibgrid-demo.webm)** · **[Inspect Live Bridge Wire Log (14 calls JSON)](public/demo/live-bridge-log.json)** · **[Try Live Studio →](https://franekjemiolo.github.io/nibgrid/)**
 
+**Works in the browser, no install:** the hosted player at <https://franekjemiolo.github.io/nibgrid/demo/> is plain static HTML5 (MP4/WebM served with HTTP range support, so chapter seeking works), and the GIF above renders inline on GitHub. Only the *recording* step (below) needs a local toolchain; viewing never does.
+
+**Re-record the demo locally (macOS/Linux/Windows):**
+
+```bash
+npm install
+npm run setup:demo        # checks/installs Playwright Chromium + ffmpeg; use -- --check to only verify
+npm run capture:demo      # needs LIVE_AGENT_QUEUE_DIR or GEMINI_API_KEY (LIVE_BRIDGE_MOCK=1 = pipeline self-test only, not live)
+```
+
+`setup:demo` installs ffmpeg through brew/apt/dnf/winget/choco when available. The capture script prefers a system ffmpeg (Playwright's bundled build cannot decode PNG; on macOS it falls back to `sips`+MJPEG). The MP4/GIF encoder step is currently macOS-only (Swift); on other OSes WebM is produced and MP4/GIF encoding is a known limitation.
+
 ### Assets Generated Live During Recording via `nibgrid_bridge.py` (`v0.3.0`)
 
 | Crimson Cyber Cat (from Sketch) | Cyan Lightsaber Slash (Stateful Fork) | Rogue Lunar Droid (Enemy) | Cyberpunk Space Moon Base | Overseer Mech-9 (Boss) |
