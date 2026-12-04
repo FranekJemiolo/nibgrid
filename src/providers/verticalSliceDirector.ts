@@ -49,6 +49,7 @@ import { runAndCommitSelfHealingPreFlight } from '../sync/selfHealingCommit';
 import { applyMissingGlyphFix } from '../ui/audit/fixItEngine';
 import { runArtDirectorQaPass } from './artDirectorQa';
 import { executeEntityDirectorPlan } from './entityDirector';
+import { generateBridgeSpritePngBytes } from './antigravityBridgeProvider';
 import { ProviderError, classifyProviderError } from './errors';
 import { resolveGeminiBaseUrl, type GeminiGenerateContentResponse } from './geminiProvider';
 import { generateMatchedParallaxStack, resolveParallaxTextModelId } from './parallaxGenerator';
@@ -85,8 +86,54 @@ export function buildMockVerticalSliceBlueprint(
     '16-bit gothic platformer: armored knight hero, 2 skeleton enemies, crypt stone tileset, moonlit parallax, gothic HUD, and a boss arena';
   const lower = trimmed.toLowerCase();
 
-  const isCyber = /\b(cyber|neon|sci-fi|scifi|synth|laser|robot)\b/.test(lower);
+  const isCyber = /\b(cyber|neon|sci-fi|scifi|synth|laser|robot|moon)\b/.test(lower);
+  const isCyberCatMoon = isCyber && /\b(cat|feline|whisker|lightsaber|moon)\b/.test(lower);
   const isMeadow = /\b(meadow|forest|slime|sunny|fantasy|village)\b/.test(lower);
+
+  if (isCyberCatMoon) {
+    return parseAndClampVerticalSliceBlueprint(
+      {
+        projectSlug: 'cyber_cat_moonbase',
+        genre,
+        artBiblePrompt: `${trimmed}, crisp 16-bit cyberpunk pixel art`,
+        artMode: 'pixel-art',
+        tileSizePx: 32,
+        paletteHex: ['#141020', '#242040', '#4A4E69', '#D64550', '#4CC9F0', '#F72585', '#FFE066'],
+        cast: [
+          {
+            slug: 'crimson_cyber_cat',
+            role: 'hero',
+            prompt: 'Red tabby cat cyber warrior wielding glowing neon cyan plasma lightsaber',
+            bodyType: 'CharacterBody2D',
+            posePreset: 'run_6f',
+          },
+          {
+            slug: 'rogue_lunar_droid',
+            role: 'enemy',
+            prompt:
+              'Bad rogue cyberpunk lunar security robot with crimson visor and plasma blaster',
+            bodyType: 'CharacterBody2D',
+            posePreset: 'idle_4f',
+          },
+          {
+            slug: 'overseer_moon_mech',
+            role: 'enemy',
+            prompt: 'Giant Overseer Mech-9 lunar boss robot with twin neon plasma cannons',
+            bodyType: 'CharacterBody2D',
+            posePreset: 'melee_slash_5f',
+          },
+        ],
+        terrainPrompt: 'Cyberpunk space moon base steel airlock tileset and neon lunar plating',
+        parallaxPrompt:
+          'Cyberpunk space moon base neon starbase towers, lunar craters, starry cosmos and rising Earth',
+        uiThemePrompt: 'Neon cyan and magenta cyberpunk starbase HUD',
+        roomPrompt: trimmed,
+        roomCols: 24,
+        roomRows: 14,
+      },
+      { fallbackPrompt: trimmed, fallbackGenre: genre },
+    );
+  }
 
   if (isCyber) {
     return parseAndClampVerticalSliceBlueprint(
@@ -381,18 +428,33 @@ export function createSliceNodeExecutor(params: {
         case 'golden-ref': {
           const w = project.artBible.targetWidth || 64;
           const h = project.artBible.targetHeight || 64;
-          const rgba = synthesizeProceduralSprite({
-            sketchRgba: new Uint8ClampedArray(w * h * 4),
-            width: w,
-            height: h,
-            palette,
-            lighting: project.artBible.lighting,
-            artMode: toArtMode(bp.artMode),
-            adherence: 'balanced',
-            seedKey: `slice-anchor|${bp.projectSlug}|${heroSpec.slug}|${heroSpec.prompt}`,
-            variantIndex: 0,
-          });
-          const pngBytes = encodeRgbaToPngBytes(rgba, w, h);
+          const compiledAnchorPrompt = `${bp.artBiblePrompt}, ${heroSpec.prompt}`;
+          const pngBytes =
+            spriteProvider.kind === 'antigravity-bridge'
+              ? await generateBridgeSpritePngBytes({
+                  providerConfig: spriteProvider,
+                  artBible: project.artBible,
+                  compiledPrompt: compiledAnchorPrompt,
+                  promptDelta: heroSpec.prompt,
+                  width: w,
+                  height: h,
+                  signal,
+                })
+              : encodeRgbaToPngBytes(
+                  synthesizeProceduralSprite({
+                    sketchRgba: new Uint8ClampedArray(w * h * 4),
+                    width: w,
+                    height: h,
+                    palette,
+                    lighting: project.artBible.lighting,
+                    artMode: toArtMode(bp.artMode),
+                    adherence: 'balanced',
+                    seedKey: `slice-anchor|${bp.projectSlug}|${heroSpec.slug}|${heroSpec.prompt}`,
+                    variantIndex: 0,
+                  }),
+                  w,
+                  h,
+                );
           const pngCopy = new Uint8Array(pngBytes.byteLength);
           pngCopy.set(pngBytes);
           const blob = await repo.storeBlobDeduplicated(

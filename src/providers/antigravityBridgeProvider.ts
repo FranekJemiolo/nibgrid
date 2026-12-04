@@ -381,3 +381,51 @@ export class AntigravityBridgeProvider implements ProviderAdapter {
     }
   }
 }
+
+/**
+ * Generates a single PNG sprite buffer via the configured Google Antigravity Loopback Bridge.
+ */
+export async function generateBridgeSpritePngBytes(params: {
+  readonly providerConfig: ProviderConfig;
+  readonly artBible: ArtBible;
+  readonly compiledPrompt: string;
+  readonly promptDelta?: string;
+  readonly seed?: number;
+  readonly width: number;
+  readonly height: number;
+  readonly signal?: AbortSignal;
+}): Promise<Uint8Array> {
+  const {
+    providerConfig,
+    artBible,
+    compiledPrompt,
+    promptDelta = compiledPrompt,
+    seed = 1001,
+    width,
+    height,
+    signal,
+  } = params;
+  const blankSketch = new Uint8ClampedArray(width * height * 4);
+  const adapter = new AntigravityBridgeProvider(providerConfig);
+  const outputs = await adapter.generate(
+    {
+      config: providerConfig,
+      artBible,
+      sketchRgba: blankSketch,
+      sketchWidth: width,
+      sketchHeight: height,
+      sketchSha256: await sha256Bytes(encodeRgbaToPngBytes(blankSketch, width, height)),
+      seed,
+      adherence: 'balanced',
+      promptDelta,
+      compiledPrompt,
+      variantCount: 1,
+    },
+    signal,
+  );
+  const first = outputs[0];
+  if (!first) {
+    throw new Error('Antigravity Bridge returned zero sprite variants.');
+  }
+  return first.pngBytes;
+}

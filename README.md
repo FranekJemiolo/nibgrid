@@ -48,24 +48,30 @@
 
 ## Interactive Demo Video
 
-Click the preview below to launch the **[Interactive Chaptered Video Player](https://franekjemiolo.github.io/nibgrid/demo/)** (scrub between chapters, loop any workflow step, adjust speed `0.75×–1.5×`, or download 720p HD video):
+Watch **Google Antigravity × Nibgrid** generate a 16-bit cyberpunk sci-fi platformer (**red tabby cat warrior with a glowing cyan lightsaber fighting bad lunar robots on a space moon base**) end-to-end inside Nibgrid Studio, or click the preview to open the **[Interactive Chaptered Video Player](https://franekjemiolo.github.io/nibgrid/demo/)**:
 
-[![Nibgrid Interactive Walkthrough](docs/media/nibgrid-demo.gif)](https://franekjemiolo.github.io/nibgrid/demo/)
+[![Google Antigravity × Nibgrid Cyberpunk Lightsaber Cat Walkthrough](docs/media/nibgrid-demo.gif)](https://franekjemiolo.github.io/nibgrid/demo/)
 
-> **[▶ Open Interactive Chaptered Player](https://franekjemiolo.github.io/nibgrid/demo/)** · **[Download HD MP4 (7.2 MB)](public/demo/nibgrid-demo.mp4)** · **[Download HD WebM (7.9 MB)](public/demo/nibgrid-demo.webm)** · **[Try Live Studio →](https://franekjemiolo.github.io/nibgrid/)**
+> **[▶ Open Interactive Chaptered Player](https://franekjemiolo.github.io/nibgrid/demo/)** · **[Download HD MP4 (6.1 MB)](public/demo/nibgrid-demo.mp4)** · **[Download HD WebM (7.3 MB)](public/demo/nibgrid-demo.webm)** · **[Try Live Studio →](https://franekjemiolo.github.io/nibgrid/)**
+
+### Assets Generated with Google Antigravity in the Demo
+
+| Crimson Cyber Cat (Hero) | Cyan Lightsaber Slash (Fork) | Rogue Lunar Droid (Enemy) | Cyberpunk Space Moon Base |
+| :---: | :---: | :---: | :---: |
+| ![Cat Lightsaber Hero](public/demo/antigravity-assets/cat-lightsaber-hero.png) | ![Cat Lightsaber Slash](public/demo/antigravity-assets/cat-lightsaber-slash.png) | ![Bad Lunar Robot](public/demo/antigravity-assets/bad-lunar-robot.png) | ![Cyberpunk Moon Base](public/demo/antigravity-assets/lunar-moonbase-bg.png) |
 
 | Chapter | Timecode | Workflow Highlighted |
 | :---: | :---: | :--- |
-| **01** | `0:00 – 0:03` | **Project Hub & 1-Click Demo Boot** — Zero-server IndexedDB workspace & Crimson Whisker seed |
-| **02** | `0:03 – 0:05` | **Director Studio & GDD-as-Code** — Ability recipes, 3-phase boss encounter & 17-node DAG (`0 broken res:// refs`) |
-| **03** | `0:05 – 0:10` | **Sprite Studio & Live 2D Lighting Baker** — Palette-locked foundry + live tangent-normal `PointLight2D` orbit |
-| **04** | `0:10 – 0:14` | **7-Clip MLS Pose & Animation Studio** — Inverse `9×9` MLS puppet warp & 2-bone IK rigging |
-| **05** | `0:14 – 0:20` | **3-Biome 6-Room Campaign & Softlock Audit** — Instant Courtyard / Grotto / Spire rooms verified via kinematic jump-arc BFS |
-| **06** | `0:20 – 0:23` | **Dialogue, Quest Chains & Boss Telegraphs** — Auto-generated quest arcs & multi-phase boss telegraphs exported to Godot 4 |
-| **07** | `0:23 – 0:29` | **10-Task `ModelRouter` & Agentic Composer** — Route tasks across Ollama, ComfyUI, Gemini BYOK, or `$0.00` Mock + `Cmd+L` composer |
-| **08** | `0:29 – 0:36` | **Ship to Godot 4 & 100% Release Readiness** — Turnkey `F5` compiler, Feel presets, Storefront Kit `.zip` & headless `run_bot.gd` |
+| **01** | `0:00 – 0:04` | **Connect Google Antigravity Bridge** — Configure stateful Google Antigravity Loopback Bridge (`127.0.0.1:4188`) in Provider Vault |
+| **02** | `0:04 – 0:07` | **Antigravity Style Anchor: Lightsaber Cat** — Prompt red cat with glowing cyan lightsaber vs. bad robots on a cyberpunk moon base |
+| **03** | `0:07 – 0:09` | **Build Cyberpunk Moon Base Cast & World** — Antigravity synthesizes `crimson_cyber_cat`, `rogue_lunar_droid`, `overseer_moon_mech` & Moon Base |
+| **04** | `0:09 – 0:13` | **Stateful Antigravity Fork & Critique** — Fork `previousInteractionId` into a glowing cyan lightsaber slash + `96/100` vision critique |
+| **05** | `0:13 – 0:17` | **Live 2D Neon Lighting Baker** — Real-time `PointLight2D` tangent-normal relighting on the Antigravity lightsaber cat sprite |
+| **06** | `0:17 – 0:22` | **Entities & Live Lightsaber Playtest** — Inspect `Crimson Cyber Cat`, `Rogue Lunar Droid` & `Overseer Mech-9` and slash live in browser |
+| **07** | `0:22 – 0:27` | **10-Task `ModelRouter` & Agentic Composer** — Inspect Google Antigravity ACP routing, latency/cost ledger & `Cmd+L` Studio tools |
+| **08** | `0:27 – 0:31` | **Ship `Cyber Cat: Moon Base` to Godot 4** — `100%` Release Readiness, Feel presets, Playtest Audit & turnkey `F5` Godot `4.3+` export |
 
-_Regenerate the demo video, HD MP4/WebM, animated GIF, and `chapters.json` locally (`VITE_BASE_PATH=/nibgrid/ npm run build && node scripts/capture-demo-video.mjs`)._
+_Regenerate the live Antigravity walkthrough, HD MP4/WebM, animated GIF, and `chapters.json` locally (`VITE_BASE_PATH=/nibgrid/ npm run build && node scripts/capture-demo-video.mjs`)._
 
 ---
 

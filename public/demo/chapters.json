@@ -1,81 +1,81 @@
 {
-  "title": "Nibgrid Studio Interactive Walkthrough",
-  "durationSec": 36.33,
+  "title": "Google Antigravity × Nibgrid: Cyber Cat Moon Base Walkthrough",
+  "durationSec": 31.83,
   "mp4Url": "./nibgrid-demo.mp4",
   "webmUrl": "./nibgrid-demo.webm",
   "gifUrl": "../../docs/media/nibgrid-demo.gif",
   "chapters": [
     {
-      "id": "project-hub",
+      "id": "antigravity-vault",
       "index": 1,
-      "title": "Project Hub & 1-Click Demo Boot",
-      "subtitle": "Zero-server local IndexedDB workspace + instant Crimson Whisker project seed",
-      "startSec": 0.59,
-      "endSec": 3.11,
-      "durationSec": 2.52
+      "title": "Connect Google Antigravity Bridge",
+      "subtitle": "Configure stateful Google Antigravity Loopback Bridge (127.0.0.1:4188) in Provider Vault",
+      "startSec": 0.64,
+      "endSec": 4.1,
+      "durationSec": 3.46
     },
     {
-      "id": "director-studio",
+      "id": "director-anchor",
       "index": 2,
-      "title": "Director Studio & GDD-as-Code",
-      "subtitle": "Composable ability recipes, 3-phase boss encounter & 17-node reactive DAG (0 broken res:// refs)",
-      "startSec": 3.11,
-      "endSec": 5.68,
-      "durationSec": 2.57
+      "title": "Antigravity Style Anchor: Lightsaber Cat",
+      "subtitle": "Prompt red cat with glowing cyan lightsaber vs. bad robots on a cyberpunk moon base",
+      "startSec": 4.1,
+      "endSec": 7.39,
+      "durationSec": 3.29
+    },
+    {
+      "id": "director-dag",
+      "index": 3,
+      "title": "Build Cyberpunk Moon Base Cast & World",
+      "subtitle": "Antigravity synthesizes Crimson Cyber Cat, Rogue Lunar Droid, Overseer Mech-9 & Moon Base",
+      "startSec": 7.39,
+      "endSec": 9.73,
+      "durationSec": 2.34
+    },
+    {
+      "id": "antigravity-fork",
+      "index": 4,
+      "title": "Stateful Antigravity Fork & Critique",
+      "subtitle": "Fork previousInteractionId into a glowing cyan lightsaber slash + 96/100 vision critique",
+      "startSec": 9.73,
+      "endSec": 13.53,
+      "durationSec": 3.8
     },
     {
       "id": "lighting-baker",
-      "index": 3,
-      "title": "Sprite Studio & Live 2D Lighting Baker",
-      "subtitle": "Palette-locked sprite foundry -> real-time PointLight2D tangent-normal relighting",
-      "startSec": 5.68,
-      "endSec": 10.83,
-      "durationSec": 5.15
-    },
-    {
-      "id": "pose-animation",
-      "index": 4,
-      "title": "7-Clip MLS Pose & Animation Studio",
-      "subtitle": "Inverse 9x9 MLS puppet warp + 2-bone IK rigging with coherent loop seams",
-      "startSec": 10.83,
-      "endSec": 14.28,
-      "durationSec": 3.45
-    },
-    {
-      "id": "world-map",
       "index": 5,
-      "title": "3-Biome 6-Room Campaign & Softlock Audit",
-      "subtitle": "Instant Courtyard / Grotto / Spire biome generation verified via kinematic jump-arc BFS",
-      "startSec": 14.28,
-      "endSec": 20.07,
-      "durationSec": 5.79
+      "title": "Live 2D Neon Lighting Baker",
+      "subtitle": "Real-time PointLight2D tangent-normal relighting on the Antigravity lightsaber cat sprite",
+      "startSec": 13.53,
+      "endSec": 17.33,
+      "durationSec": 3.8
     },
     {
-      "id": "dialogue-quests",
+      "id": "entities-playtest",
       "index": 6,
-      "title": "Dialogue, Quest Chains & Boss Telegraphs",
-      "subtitle": "Auto-generated quest arcs, localization audits & multi-phase boss telegraphs for Godot 4",
-      "startSec": 20.07,
-      "endSec": 23.59,
-      "durationSec": 3.52
+      "title": "Entities & Live Lightsaber Playtest",
+      "subtitle": "Inspect Crimson Cyber Cat, Rogue Lunar Droid & Overseer Mech-9 — slash live in browser",
+      "startSec": 17.33,
+      "endSec": 22.81,
+      "durationSec": 5.48
     },
     {
-      "id": "model-router-composer",
+      "id": "model-router",
       "index": 7,
       "title": "10-Task ModelRouter & Agentic Composer",
-      "subtitle": "Route planning, sprites, vision QA & audio across Ollama, ComfyUI, Gemini BYOK, or $0 Mock",
-      "startSec": 23.59,
-      "endSec": 29.93,
-      "durationSec": 6.34
+      "subtitle": "Inspect Google Antigravity ACP routing, latency/cost ledger & Cmd+L Studio tools",
+      "startSec": 22.81,
+      "endSec": 27.59,
+      "durationSec": 4.78
     },
     {
       "id": "ship-godot",
       "index": 8,
-      "title": "Ship to Godot 4 & 100% Release Readiness",
-      "subtitle": "Turnkey F5 compiler, Game-Feel presets, Storefront Kit .zip & headless run_bot.gd verification",
-      "startSec": 29.93,
-      "endSec": 36.33,
-      "durationSec": 6.4
+      "title": "Ship Cyber Cat: Moon Base to Godot 4",
+      "subtitle": "100% Release Readiness, Feel Presets, Playtest Audit & turnkey F5 Godot 4.3+ export",
+      "startSec": 27.59,
+      "endSec": 31.83,
+      "durationSec": 4.24
     }
   ]
 }

@@ -229,13 +229,21 @@ export function DirectorStudioView() {
     [previewBlueprint, tier],
   );
 
+  const resolveEffectiveOverride = (effectiveTier: SliceExecutionTier) =>
+    effectiveTier !== 'instant-draft' && selectedProviderId === 'offline-mock'
+      ? undefined
+      : selectedProviderId;
+
   const resolvedDirectorTask = useMemo(
     () =>
       getProviderForTask('planning-composer', {
         providers,
         routingTable,
         availability: providerAvailability,
-        overrideProviderId: selectedProviderId,
+        overrideProviderId:
+          tier !== 'instant-draft' && selectedProviderId === 'offline-mock'
+            ? undefined
+            : selectedProviderId,
         forceMock: tier === 'instant-draft',
       }),
     [providers, routingTable, providerAvailability, selectedProviderId, tier],
@@ -276,7 +284,7 @@ export function DirectorStudioView() {
         providers,
         routingTable,
         availability: providerAvailability,
-        overrideProviderId: selectedProviderId,
+        overrideProviderId: resolveEffectiveOverride(startJob.tier),
         forceMock: startJob.tier === 'instant-draft',
       });
       setLastRoutingNotice(startResolved.fallbackNotice);
@@ -287,7 +295,7 @@ export function DirectorStudioView() {
         providerConfig: startResolved.config,
         routingTable,
         availability: providerAvailability,
-        overrideProviderId: selectedProviderId,
+        overrideProviderId: resolveEffectiveOverride(startJob.tier),
       });
 
       const finalJob = await runSliceDag(startJob, executor, {
@@ -364,7 +372,7 @@ export function DirectorStudioView() {
         providers,
         routingTable,
         availability: providerAvailability,
-        overrideProviderId: selectedProviderId,
+        overrideProviderId: resolveEffectiveOverride(tier),
         forceMock: tier === 'instant-draft',
       });
       setLastRoutingNotice(res.fallbackNotice);
@@ -390,7 +398,7 @@ export function DirectorStudioView() {
         providers,
         routingTable,
         availability: providerAvailability,
-        overrideProviderId: selectedProviderId,
+        overrideProviderId: resolveEffectiveOverride(tier),
         forceMock: tier === 'instant-draft',
       });
       if (mechSynth.fallbackNotice) {
@@ -418,7 +426,7 @@ export function DirectorStudioView() {
         providers,
         routingTable,
         availability: providerAvailability,
-        overrideProviderId: selectedProviderId,
+        overrideProviderId: resolveEffectiveOverride(tier),
         forceMock: tier === 'instant-draft',
       });
       setLastRoutingNotice(res.fallbackNotice);
@@ -456,7 +464,7 @@ export function DirectorStudioView() {
         providers,
         routingTable,
         availability: providerAvailability,
-        overrideProviderId: selectedProviderId,
+        overrideProviderId: resolveEffectiveOverride(tier),
         forceMock: tier === 'instant-draft',
         forceResynthesize: true,
       });

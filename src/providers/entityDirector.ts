@@ -40,6 +40,7 @@ import {
   synthesizeProceduralTurnaroundSheet,
 } from '../processing/proceduralSprite';
 import { computeArtBibleHash } from '../processing/projectAudit';
+import { generateBridgeSpritePngBytes } from './antigravityBridgeProvider';
 import { classifyProviderError, ProviderError } from './errors';
 import {
   extractImageBase64FromGeminiResponse,
@@ -463,6 +464,18 @@ async function generateSpritePngBytes(
   throwIfAborted(signal);
   const w = artBible.targetWidth;
   const h = artBible.targetHeight;
+
+  if (providerConfig.kind === 'antigravity-bridge') {
+    return generateBridgeSpritePngBytes({
+      providerConfig,
+      artBible,
+      compiledPrompt: `${blueprint.spritePrompt}. Style: ${artBible.stylePrompt}`,
+      promptDelta: blueprint.spritePrompt,
+      width: w,
+      height: h,
+      signal,
+    });
+  }
 
   if (providerConfig.kind !== 'gemini') {
     if (blueprint.turnaroundLayout === '2x2') {
