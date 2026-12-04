@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self';"
+    />
+    <title>Nibgrid — Interactive Walkthrough Demo</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #020617;
+        --panel: #0f172a;
+        --border: rgba(148, 163, 184, 0.2);
+        --accent: #6366f1;
+        --accent-soft: rgba(99, 102, 241, 0.16);
+        --text: #f8fafc;
+        --muted: #94a3b8;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: radial-gradient(circle at top, #1e1b4b 0%, var(--bg) 52%);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        line-height: 1.5;
+      }
+      .shell {
+        max-width: 1320px;
+        margin: 0 auto;
+        padding: 20px 24px 36px;
+      }
+      .topbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding-bottom: 16px;
+        border-bottom: 1px solid var(--border);
+        margin-bottom: 20px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .brand img {
+        width: 36px;
+        height: 36px;
+        image-rendering: pixelated;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: #0f172a;
+      }
+      .brand h1 {
+        font-size: 18px;
+        margin: 0;
+      }
+      .brand p {
+        margin: 0;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 14px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--panel);
+        color: var(--text);
+        font-size: 13px;
+        font-weight: 600;
+        text-decoration: none;
+        cursor: pointer;
+        transition: border-color 120ms ease, background 120ms ease;
+      }
+      .btn:hover {
+        border-color: rgba(129, 140, 248, 0.7);
+      }
+      .btn-primary {
+        background: var(--accent);
+        border-color: #818cf8;
+        color: #ffffff;
+      }
+      .btn-primary:hover {
+        background: #4f46e5;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 360px;
+        gap: 20px;
+        align-items: start;
+      }
+      @media (max-width: 980px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      .stage-card,
+      .chapters-card {
+        background: rgba(15, 23, 42, 0.88);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        overflow: hidden;
+        box-shadow: 0 20px 50px rgba(2, 6, 23, 0.65);
+      }
+      .video-wrap {
+        position: relative;
+        background: #020617;
+        aspect-ratio: 16 / 9;
+      }
+      video {
+        width: 100%;
+        height: 100%;
+        display: block;
+        background: #020617;
+      }
+      .controls-bar {
+        padding: 14px 16px;
+        border-top: 1px solid var(--border);
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .timeline {
+        position: relative;
+        height: 12px;
+        background: #1e293b;
+        border-radius: 9999px;
+        cursor: pointer;
+        overflow: visible;
+      }
+      .timeline-fill {
+        height: 100%;
+        width: 0%;
+        border-radius: 9999px;
+        background: linear-gradient(90deg, #6366f1, #22d3ee);
+        pointer-events: none;
+      }
+      .timeline-marker {
+        position: absolute;
+        top: -3px;
+        width: 3px;
+        height: 18px;
+        background: rgba(248, 250, 252, 0.72);
+        border-radius: 2px;
+        transform: translateX(-1px);
+      }
+      .controls-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .pill-group {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+      }
+      .pill {
+        border: 1px solid var(--border);
+        background: #020617;
+        color: var(--muted);
+        border-radius: 999px;
+        padding: 4px 10px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .pill.active {
+        background: var(--accent-soft);
+        border-color: #818cf8;
+        color: #e0e7ff;
+      }
+      .chapters-head {
+        padding: 14px 16px;
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .chapters-head h2 {
+        margin: 0;
+        font-size: 14px;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: #cbd5e1;
+      }
+      .chapter-list {
+        display: flex;
+        flex-direction: column;
+        max-height: 540px;
+        overflow-y: auto;
+      }
+      .chapter-item {
+        text-align: left;
+        background: transparent;
+        border: 0;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+        padding: 12px 16px;
+        color: var(--text);
+        cursor: pointer;
+        transition: background 120ms ease;
+      }
+      .chapter-item:hover {
+        background: rgba(99, 102, 241, 0.08);
+      }
+      .chapter-item.active {
+        background: rgba(99, 102, 241, 0.18);
+        border-left: 3px solid #818cf8;
+        padding-left: 13px;
+      }
+      .chapter-meta {
+        display: flex;
+        justify-content: space-between;
+        font-size: 11px;
+        font-weight: 700;
+        color: #a5b4fc;
+        margin-bottom: 3px;
+      }
+      .chapter-title {
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .chapter-sub {
+        font-size: 12px;
+        color: var(--muted);
+        margin-top: 2px;
+      }
+      .shortcuts {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      code {
+        background: rgba(148, 163, 184, 0.14);
+        padding: 1px 5px;
+        border-radius: 4px;
+        font-size: 11px;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div class="brand">
+          <img src="./red-cat-warrior-final-64x64.png" alt="Nibgrid Crimson Whisker" />
+          <div>
+            <h1>Nibgrid — Interactive Walkthrough Demo</h1>
+            <p>End-to-end 2D GameKit creation recorded directly from the built Nibgrid PWA</p>
+          </div>
+        </div>
+        <div class="actions">
+          <a class="btn" href="./nibgrid-demo.mp4" download>Download HD MP4</a>
+          <a class="btn" href="./nibgrid-demo.webm" download>Download WebM</a>
+          <a class="btn btn-primary" href="../">Launch Live Nibgrid Studio →</a>
+        </div>
+      </header>
+
+      <section class="grid">
+        <div class="stage-card">
+          <div class="video-wrap">
+            <video
+              id="demo-video"
+              data-testid="demo-video-player"
+              controls
+              playsinline
+              preload="metadata"
+              poster="./demo-poster.png"
+            >
+              <source src="./nibgrid-demo.mp4" type="video/mp4" />
+              <source src="./nibgrid-demo.webm" type="video/webm" />
+            </video>
+          </div>
+          <div class="controls-bar">
+            <div class="timeline" id="chapter-timeline" title="Click anywhere to seek">
+              <div class="timeline-fill" id="timeline-fill"></div>
+            </div>
+            <div class="controls-row">
+              <div class="pill-group">
+                <button type="button" class="pill" id="prev-chapter-btn">← Prev</button>
+                <button type="button" class="pill" id="play-pause-btn">▶ Play</button>
+                <button type="button" class="pill" id="next-chapter-btn">Next →</button>
+                <button type="button" class="pill" id="loop-chapter-btn">Loop Chapter: Off</button>
+                <span class="shortcuts" id="time-readout">0:00 / 0:00</span>
+              </div>
+              <div class="pill-group" id="speed-pills">
+                <button type="button" class="pill" data-speed="0.75">0.75×</button>
+                <button type="button" class="pill active" data-speed="1">1×</button>
+                <button type="button" class="pill" data-speed="1.25">1.25×</button>
+                <button type="button" class="pill" data-speed="1.5">1.5×</button>
+              </div>
+            </div>
+            <div class="shortcuts">
+              Shortcuts: <code>Space</code> Play/Pause · <code>1–8</code> Jump to Chapter ·
+              <code>←</code>/<code>→</code> Seek ±3s
+            </div>
+          </div>
+        </div>
+
+        <aside class="chapters-card">
+          <div class="chapters-head">
+            <h2>Interactive Chapters</h2>
+            <span class="shortcuts" id="chapter-count-label">Loading...</span>
+          </div>
+          <div class="chapter-list" id="chapter-list" data-testid="demo-chapter-list"></div>
+        </aside>
+      </section>
+    </main>
+
+    <script>
+      const video = document.getElementById('demo-video');
+      const chapterListEl = document.getElementById('chapter-list');
+      const timelineEl = document.getElementById('chapter-timeline');
+      const timelineFillEl = document.getElementById('timeline-fill');
+      const playPauseBtn = document.getElementById('play-pause-btn');
+      const prevBtn = document.getElementById('prev-chapter-btn');
+      const nextBtn = document.getElementById('next-chapter-btn');
+      const loopChapterBtn = document.getElementById('loop-chapter-btn');
+      const timeReadoutEl = document.getElementById('time-readout');
+      const chapterCountLabel = document.getElementById('chapter-count-label');
+
+      let chapters = [];
+      let totalDuration = 0;
+      let activeIndex = 0;
+      let loopChapter = false;
+
+      function formatSec(sec) {
+        const s = Math.max(0, Math.floor(sec));
+        const mins = Math.floor(s / 60);
+        const rem = s % 60;
+        return `${mins}:${String(rem).padStart(2, '0')}`;
+      }
+
+      function getCurrentChapterIndex(t) {
+        for (let i = chapters.length - 1; i >= 0; i--) {
+          if (t >= chapters[i].startSec - 0.15) return i;
+        }
+        return 0;
+      }
+
+      function renderActiveState() {
+        const buttons = chapterListEl.querySelectorAll('.chapter-item');
+        buttons.forEach((btn, idx) => {
+          btn.classList.toggle('active', idx === activeIndex);
+        });
+      }
+
+      function jumpToChapter(index, autoplay = true) {
+        if (!chapters.length) return;
+        const clamped = Math.max(0, Math.min(chapters.length - 1, index));
+        activeIndex = clamped;
+        video.currentTime = chapters[clamped].startSec;
+        renderActiveState();
+        if (autoplay) {
+          void video.play().catch(() => {});
+        }
+      }
+
+      async function init() {
+        const res = await fetch('./chapters.json');
+        const payload = await res.json();
+        chapters = Array.isArray(payload.chapters) ? payload.chapters : [];
+        totalDuration = Number(payload.durationSec || 0);
+        chapterCountLabel.textContent = `${chapters.length} steps · ${formatSec(totalDuration)}`;
+
+        chapters.forEach((ch, idx) => {
+          const item = document.createElement('button');
+          item.type = 'button';
+          item.className = 'chapter-item';
+          item.setAttribute('data-testid', 'demo-chapter-btn');
+          item.setAttribute('data-chapter-id', ch.id);
+          item.innerHTML = `
+            <div class="chapter-meta">
+              <span>CHAPTER ${String(ch.index).padStart(2, '0')}</span>
+              <span>${formatSec(ch.startSec)} – ${formatSec(ch.endSec)}</span>
+            </div>
+            <div class="chapter-title">${ch.title}</div>
+            <div class="chapter-sub">${ch.subtitle}</div>
+          `;
+          item.addEventListener('click', () => jumpToChapter(idx, true));
+          chapterListEl.appendChild(item);
+
+          if (totalDuration > 0 && ch.startSec > 0) {
+            const marker = document.createElement('div');
+            marker.className = 'timeline-marker';
+            marker.style.left = `${(ch.startSec / totalDuration) * 100}%`;
+            marker.title = `${ch.title} (${formatSec(ch.startSec)})`;
+            timelineEl.appendChild(marker);
+          }
+        });
+        renderActiveState();
+      }
+
+      video.addEventListener('timeupdate', () => {
+        const duration = video.duration && Number.isFinite(video.duration) ? video.duration : totalDuration;
+        if (duration > 0) {
+          timelineFillEl.style.width = `${Math.min(100, (video.currentTime / duration) * 100)}%`;
+        }
+        timeReadoutEl.textContent = `${formatSec(video.currentTime)} / ${formatSec(duration)}`;
+
+        const current = chapters[activeIndex];
+        if (loopChapter && current && video.currentTime >= current.endSec - 0.15) {
+          video.currentTime = current.startSec;
+          return;
+        }
+        const detected = getCurrentChapterIndex(video.currentTime);
+        if (detected !== activeIndex) {
+          activeIndex = detected;
+          renderActiveState();
+        }
+      });
+
+      video.addEventListener('play', () => {
+        playPauseBtn.textContent = '⏸ Pause';
+      });
+      video.addEventListener('pause', () => {
+        playPauseBtn.textContent = '▶ Play';
+      });
+
+      playPauseBtn.addEventListener('click', () => {
+        if (video.paused) void video.play().catch(() => {});
+        else video.pause();
+      });
+      prevBtn.addEventListener('click', () => jumpToChapter(activeIndex - 1, true));
+      nextBtn.addEventListener('click', () => jumpToChapter(activeIndex + 1, true));
+      loopChapterBtn.addEventListener('click', () => {
+        loopChapter = !loopChapter;
+        loopChapterBtn.textContent = `Loop Chapter: ${loopChapter ? 'On' : 'Off'}`;
+        loopChapterBtn.classList.toggle('active', loopChapter);
+      });
+
+      timelineEl.addEventListener('click', (e) => {
+        const rect = timelineEl.getBoundingClientRect();
+        const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        const duration = video.duration && Number.isFinite(video.duration) ? video.duration : totalDuration;
+        if (duration > 0) {
+          video.currentTime = pct * duration;
+        }
+      });
+
+      document.getElementById('speed-pills').addEventListener('click', (e) => {
+        const target = e.target;
+        if (!(target instanceof HTMLButtonElement) || !target.dataset.speed) return;
+        const speed = Number(target.dataset.speed);
+        video.playbackRate = speed;
+        document.querySelectorAll('#speed-pills .pill').forEach((btn) => {
+          btn.classList.toggle('active', btn === target);
+        });
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          if (video.paused) void video.play().catch(() => {});
+          else video.pause();
+        } else if (e.key === 'ArrowRight') {
+          video.currentTime = Math.min((video.duration || totalDuration), video.currentTime + 3);
+        } else if (e.key === 'ArrowLeft') {
+          video.currentTime = Math.max(0, video.currentTime - 3);
+        } else if (/^[1-8]$/.test(e.key)) {
+          jumpToChapter(Number(e.key) - 1, true);
+        }
+      });
+
+      void init();
+    </script>
+  </body>
+</html>

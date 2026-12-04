@@ -61,7 +61,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  if (req.mode === 'navigate') {
+  if (req.mode === 'navigate' && !url.pathname.includes('/demo')) {
     event.respondWith(
       caches.match(req, { ignoreVary: true }).then((cached) =>
         cached ||

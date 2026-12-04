@@ -1408,6 +1408,11 @@ Extend the Nibgrid content pipeline with structured NPC quest chains and multi-p
 - `npm run test:e2e`: passed (`103/103` Chromium Playwright tests including `tests/e2e/m91-quests-telegraphs-e2e.spec.ts` and `tests/e2e/capstone-acceptance-e2e.spec.ts`).
 - `VITE_BASE_PATH=/nibgrid/ npm run build`, `npm run build:ext` (`5` commands, `3` custom editors, `14` MCP tools), and `npm run export:demo-godot -- /tmp/nibgrid-m91-verify` (`223` files, `153` checked references, `0 brokenReferences`): passed.
 
+### Addendum: Interactive Chaptered Demo Video & Player (`2026-12-04`)
+
+- **Automated 8-Chapter Video Walkthrough Recorder (`scripts/capture-demo-video.mjs`, `scripts/encode-demo-media.swift`):** Built an automated Playwright walkthrough script capturing an interactive 36.33s (`1280×720`) flow with animated pointer/click ripples and chapter captions across Project Hub, Director Studio, Sprite & Lighting Baker, Pose Keyframer, 3-Biome World Map, Dialogue/Quests/Boss Telegraphs, `ModelRouter` / Agentic Composer, and Ship to Godot 4. Extracts 12 fps PNG frames using Playwright's bundled `ffmpeg` and encodes hardware H.264 MP4 (`public/demo/nibgrid-demo.mp4`, `7.2 MB`), VP9 WebM (`public/demo/nibgrid-demo.webm`, `7.9 MB`), and an inline-friendly looping GIF (`docs/media/nibgrid-demo.gif`, `3.8 MB`, `768×432`, `146` frames) plus `public/demo/chapters.json`.
+- **Interactive Chaptered HTML5 Player & README Embed (`public/demo/index.html`, `vite.config.ts`, `README.md`):** Added a dark-mode Studio-themed chaptered player (`demo/index.html`) with live timeline chapter ticks, `0.75×–1.5×` speed pills, chapter looping, keyboard shortcuts (`Space`, `1–8`, `←`/`→`), and direct HD downloads; guarded Service Worker `navigate` caching in `vite.config.ts` (`!url.pathname.includes('/demo')`) so `/nibgrid/demo/` serves cleanly on GitHub Pages; embedded the GIF preview, interactive player link, and timestamp chapter table at the top of `README.md`.
+
 
 
 

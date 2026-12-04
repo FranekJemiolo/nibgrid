@@ -10,12 +10,13 @@
 
 ## Table of Contents
 
+- [Interactive Demo Video](#interactive-demo-video)
 - [Quick Start: Zero to Playable Godot 4 Game](#quick-start-zero-to-playable-godot-4-game)
 - [How Nibgrid Works](#how-nibgrid-works)
 - [Screenshots](#screenshots)
-- [Generated Output Quality Assessment](#generated-output-quality-assessment)
-  - [Web PWA Studio](#web-pwa-studio)
+  - [Core Studio Flow: Hub, Wizard & Full-Game Director](#core-studio-flow-hub-wizard--full-game-director)
   - [VS Code Extension & Desktop Workbench](#vs-code-extension--desktop-workbench)
+- [Generated Output Quality Assessment](#generated-output-quality-assessment)
 - [Capability & Use-Case Matrix](#capability--use-case-matrix)
 - [Core Game Factory Workflows](#core-game-factory-workflows)
   - [Direct GDD-as-Code, Modular Abilities & Jump-Arc Reachability (`Director Studio`)](#direct-gdd-as-code-modular-abilities--jump-arc-reachability-director-studio)
@@ -42,6 +43,29 @@
 - [Known Limitations](#known-limitations)
 - [Development, Verification & CI](#development-verification--ci)
 - [Browser Compatibility & Runtime Notes](#browser-compatibility--runtime-notes)
+
+---
+
+## Interactive Demo Video
+
+Click the preview below to launch the **[Interactive Chaptered Video Player](https://franekjemiolo.github.io/nibgrid/demo/)** (scrub between chapters, loop any workflow step, adjust speed `0.75×–1.5×`, or download 720p HD video):
+
+[![Nibgrid Interactive Walkthrough](docs/media/nibgrid-demo.gif)](https://franekjemiolo.github.io/nibgrid/demo/)
+
+> **[▶ Open Interactive Chaptered Player](https://franekjemiolo.github.io/nibgrid/demo/)** · **[Download HD MP4 (7.2 MB)](public/demo/nibgrid-demo.mp4)** · **[Download HD WebM (7.9 MB)](public/demo/nibgrid-demo.webm)** · **[Try Live Studio →](https://franekjemiolo.github.io/nibgrid/)**
+
+| Chapter | Timecode | Workflow Highlighted |
+| :---: | :---: | :--- |
+| **01** | `0:00 – 0:03` | **Project Hub & 1-Click Demo Boot** — Zero-server IndexedDB workspace & Crimson Whisker seed |
+| **02** | `0:03 – 0:05` | **Director Studio & GDD-as-Code** — Ability recipes, 3-phase boss encounter & 17-node DAG (`0 broken res:// refs`) |
+| **03** | `0:05 – 0:10` | **Sprite Studio & Live 2D Lighting Baker** — Palette-locked foundry + live tangent-normal `PointLight2D` orbit |
+| **04** | `0:10 – 0:14` | **7-Clip MLS Pose & Animation Studio** — Inverse `9×9` MLS puppet warp & 2-bone IK rigging |
+| **05** | `0:14 – 0:20` | **3-Biome 6-Room Campaign & Softlock Audit** — Instant Courtyard / Grotto / Spire rooms verified via kinematic jump-arc BFS |
+| **06** | `0:20 – 0:23` | **Dialogue, Quest Chains & Boss Telegraphs** — Auto-generated quest arcs & multi-phase boss telegraphs exported to Godot 4 |
+| **07** | `0:23 – 0:29` | **10-Task `ModelRouter` & Agentic Composer** — Route tasks across Ollama, ComfyUI, Gemini BYOK, or `$0.00` Mock + `Cmd+L` composer |
+| **08** | `0:29 – 0:36` | **Ship to Godot 4 & 100% Release Readiness** — Turnkey `F5` compiler, Feel presets, Storefront Kit `.zip` & headless `run_bot.gd` |
+
+_Regenerate the demo video, HD MP4/WebM, animated GIF, and `chapters.json` locally (`VITE_BASE_PATH=/nibgrid/ npm run build && node scripts/capture-demo-video.mjs`)._
 
 ---
 
