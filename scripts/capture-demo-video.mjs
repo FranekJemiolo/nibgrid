@@ -62,6 +62,65 @@ function findFfmpegBinary() {
   throw new Error('Could not locate Playwright ffmpeg binary or system ffmpeg in PATH');
 }
 
+// Playwright's bundled ffmpeg is a minimal VP8/VP9 build: it can ENCODE png but has no PNG
+// DECODER, so `-i frame-%05d.png` fails. Probe the binary instead of assuming.
+function ffmpegCanDecodePng(bin) {
+  try {
+    const out = execFileSync(bin, ['-hide_banner', '-decoders'], { encoding: 'utf8' });
+    return /\bpng\b/.test(out);
+  } catch {
+    return false;
+  }
+}
+
+function encodeWebmFromPngFrames(ffmpegBin, framesDir, workDir, fps, webmDest) {
+  if (ffmpegCanDecodePng(ffmpegBin)) {
+    execFileSync(
+      ffmpegBin,
+      ['-y', '-r', String(fps), '-i', join(framesDir, 'frame-%05d.png'), '-c:v', 'libvpx-vp9', '-b:v', '1600k', webmDest],
+      { stdio: 'inherit' },
+    );
+    return 'png-direct';
+  }
+  if (process.platform !== 'darwin') {
+    throw new Error(
+      'Selected ffmpeg cannot decode PNG. Install a full ffmpeg (brew/apt install ffmpeg) and put it on PATH.',
+    );
+  }
+  // macOS fallback: convert frames to JPEG with sips, then feed concatenated MJPEG
+  // (the mjpeg decoder + image2pipe demuxer ARE present in Playwright's ffmpeg).
+  const jpgDir = join(workDir, 'jpg-frames');
+  mkdirSync(jpgDir, { recursive: true });
+  const pngPaths = readdirSync(framesDir)
+    .filter((f) => f.endsWith('.png'))
+    .sort()
+    .map((f) => join(framesDir, f));
+  // Batch to stay under ARG_MAX for long recordings.
+  for (let i = 0; i < pngPaths.length; i += 200) {
+    execFileSync(
+      'sips',
+      ['-s', 'format', 'jpeg', '-s', 'formatOptions', '90', ...pngPaths.slice(i, i + 200), '--out', jpgDir],
+      { stdio: 'ignore' },
+    );
+  }
+  const mjpegPath = join(workDir, 'all.mjpeg');
+  writeFileSync(
+    mjpegPath,
+    Buffer.concat(
+      readdirSync(jpgDir)
+        .filter((f) => f.endsWith('.jpg'))
+        .sort()
+        .map((f) => readFileSync(join(jpgDir, f))),
+    ),
+  );
+  execFileSync(
+    ffmpegBin,
+    ['-y', '-f', 'image2pipe', '-vcodec', 'mjpeg', '-r', String(fps), '-i', mjpegPath, '-c:v', 'libvpx-vp9', '-b:v', '1600k', webmDest],
+    { stdio: 'inherit' },
+  );
+  return 'sips-mjpeg';
+}
+
 async function startPythonAntigravityBridge(queueDir) {
   const args = [
     BRIDGE_SCRIPT,
@@ -558,7 +617,7 @@ async function main() {
               'Sending sketch + Art Bible constraints over 127.0.0.1:4188',
             );
           }, path)
-          .catch(() => {});
+          .catch(() => { });
       }
     });
 
@@ -582,7 +641,7 @@ async function main() {
             },
             { p: path, status: res.status() },
           )
-          .catch(() => {});
+          .catch(() => { });
       }
     });
 
