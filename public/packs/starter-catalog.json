@@ -1,6 +1,6 @@
 {
   "feedTitle": "Nibgrid Official Starter Packs",
-  "description": "Static CC0 sprites, Godot 4 shaders, and pixel bitmap fonts ready for 1-click import.",
+  "description": "Static CC0 starter assets and 5 versioned genre/art-style preset packs ready for 1-click import or #share= links.",
   "packs": [
     {
       "id": "retro-rpg-starter",
@@ -8,10 +8,110 @@
       "author": "Nibgrid",
       "license": "CC0-1.0",
       "description": "64x64 Red Cat Hero sprite with Hit Flash, Golden Metallic Sheen .gdshader, and 5x7 Damage Numerals font.",
-      "tags": ["character", "shader", "bmfont", "cc0"],
+      "tags": [
+        "character",
+        "shader",
+        "bmfont",
+        "cc0"
+      ],
       "assetCount": 3,
       "zipUrl": "./retro-rpg-starter.nibgrid-pack.zip",
       "sha256": "eb29b1c06e5b16df5ae1a6d3e212dc6503bd8439f6c7ebb03860d2c29e1b1785"
+    },
+    {
+      "id": "preset-16bit-metroidvania",
+      "title": "16-Bit Metroidvania",
+      "version": "1.0.0",
+      "genre": "metroidvania",
+      "author": "Nibgrid",
+      "license": "CC0-1.0",
+      "description": "Gothic cavern SNES-era pixel art Bible (48x48, top-left lighting, deep slate & ember steel palette).",
+      "tags": [
+        "preset",
+        "metroidvania",
+        "16-bit",
+        "pixel-art"
+      ],
+      "assetCount": 2,
+      "zipUrl": "./preset-16bit-metroidvania.nibgrid-pack.zip",
+      "sha256": "ba0354ef2016e101e3bf58acf85d100b5017a292cf4ec2298d5131e92b80d504",
+      "shareHash": "#share=v1.eNpNUcFu2zAM_RVCvWyAXdiekya5xZ2L7dBhWA87DDvIFuNokSWBYtJkRf-9tIuivT098pGPT0_qYL1RG6WJ8852DlWmvB5RqHKZN5bhHpmCNSftrYZPp_K6uC4-S5comlmweVKRwj_s2QYvumQN5qmn4BySNDo77Nn6QUocYu5wx6_y-2CmPdGe0eXyFpY1Dci_reG92tSrN-IbTjNemagdMovwj7oq67KoCtFdVU1V1TNabOv25nZC63Zd3FYTaldtcTdXv64XN8svE7pbbJfVjOp1s9yu1N9MDcEZ9L9wh4S-x8aF7rtJskpqiS8Of1IYoxiZwukknIcf7QOMHxNKkSwjyDkZ9GRThDKewWg6QHTHEcKRnfWYwRiCuUCvT0geyI6wlxvnrFIG_5ECaM82187qNKUn_4KDZnt6N2EoREh7bcJjBjsXAskOPQ3vjukCne4PA4WjNxkwnsXQo2akUbyo5-cXYkujVw"
+    },
+    {
+      "id": "preset-cozy-pastel-farm",
+      "title": "Cozy Pastel Farm",
+      "version": "1.0.0",
+      "genre": "cozy-rpg",
+      "author": "Nibgrid",
+      "license": "CC0-1.0",
+      "description": "Warm storybook top-down farming RPG style (32x32, overhead daylight, sage moss & buttercream palette).",
+      "tags": [
+        "preset",
+        "cozy-rpg",
+        "pastel",
+        "pixel-art"
+      ],
+      "assetCount": 2,
+      "zipUrl": "./preset-cozy-pastel-farm.nibgrid-pack.zip",
+      "sha256": "34c2432d668373606d7ec9e4449379005aacf6cd40be55adf577105acf499e06",
+      "shareHash": "#share=v1.eNpFUctOwzAQ_JWVuYCUotBCQ3vrIwEOSBUXDoiDU28TU8cb2Zs-qPrv2KkqbuPZmV3v7ElstVViKqTjQalLgyIRVjYYqAX9HmElPaOBQroGbncP9-l9ehckQT7v1dOTaB394Jo12WBiageK9jZojK5q1rYKLO3Q1SjVxflOKvZv9QHNILwDy9JVyJ9acS2mo-GVeMXY48K00iBzMH6Jm1E-LEbL4LsZL58en_KInotFmqURLR7zh8ksoiLLs0VfLYazcTaJKE_Hy6znstk8W07EdyIqMgrtB27QoV3j3FD5pnwYFWqejwZXjpo2fESsYyjXJaG9pNNvAmET-Fi9JOBpw7CPiZUuqqhjoy36BCq0bBCucYDvbJ9SAqbzNTSBoz3UHfp4Bqwk693_bOWoBV9HTQIbQ-SgNdJiAmXnj1DK9bZy1FmVAOMhNN1LRtdItxXn8x-0aZ67"
+    },
+    {
+      "id": "preset-1bit-dungeon",
+      "title": "1-Bit Dungeon",
+      "version": "1.0.0",
+      "genre": "roguelite",
+      "author": "Nibgrid",
+      "license": "CC0-1.0",
+      "description": "High-contrast monochrome ink-and-bone roguelite dungeon style (32x32, flat lighting, strict 2-color palette).",
+      "tags": [
+        "preset",
+        "roguelite",
+        "1-bit",
+        "monochrome"
+      ],
+      "assetCount": 2,
+      "zipUrl": "./preset-1bit-dungeon.nibgrid-pack.zip",
+      "sha256": "0938c7800e0f216ebf67e1f70e0552a726fbe3705e91827466e264e881d6d7b6",
+      "shareHash": "#share=v1.eNpFUD1PAzEM_StWuoCUq3qFhY4VrWBAQiwMiCF3cXOhuThKfP2g6n_H1woY_T7s93xSWx-tWiiTuWp8E1BpFU2PAtXV0jM8DtEhRbjZ1dPZdHYrvGiXF-nipFKmL2zZUxQHU6os7aNogncd--gE3QTDV9cL2XFx8gcMlcyCsskO-d1b7tTibv4LPOHovyLJBGQW44ea1LN6Xt-Lb7Ker9arB_WplaNgMb7hBjPGFpeBmmdbRC5c4WPA10x9kmWqzb4kqKUoQ0-R2k4YhExuwOAZ4ZIMJJmGIkG2UHzoaBjPFw3fmAlcNsfSSiQwkb0J3hSpqWFsCX-t5YnoDPvd_3GbKUHpjDxoVBNlSMFE1NAM5QiNabcu0xCtBsaDJNgbxtxLCnU-_wCudZCy"
+    },
+    {
+      "id": "preset-neon-cyber-shmup",
+      "title": "Neon Cyber Shmup",
+      "version": "1.0.0",
+      "genre": "shmup",
+      "author": "Nibgrid",
+      "license": "CC0-1.0",
+      "description": "Arcade bullet-hell cyber aesthetic (48x48, top-right key light, midnight indigo & cyan/magenta neon palette).",
+      "tags": [
+        "preset",
+        "shmup",
+        "cyberpunk",
+        "neon"
+      ],
+      "assetCount": 2,
+      "zipUrl": "./preset-neon-cyber-shmup.nibgrid-pack.zip",
+      "sha256": "5ea85fafebc0c1c629473cfc11bcb4265961fd6fe9ce50ca31a769958bea9e3c",
+      "shareHash": "#share=v1.eNpFUcFu2zAM_RVBvWyAXdhrggW52WmM7bBh2A47DDvQEmOroSVBotMGRf-9tIuiJz0-8pGP1LM-O2_1XkPisnc9oS60hwmF-onBq8O1x6T-jNMc1adLfVvdVp-lRMrbtXr_rGMKD2jYBS-i7CyW2aRAhEkKyQ0jOz9IikMs0xK-6X8Eu0yJ7gmplFhYhjQg_3WWR73f7N6Jb7iqViYCIbMI_-mbqq2auhHdTX2s2027oLtde9_tFnSsui_dcUHd5q7bvqH7ZtN0C2p22233deWaw6He6v-FHgJZ9L_xhAm9wZZC_91mGSW5zFfCXylMUYyIfQMW1epdiXdl1jPl9UwmwYkLeVyOakIGImfUOBOpCB4pS-4KXkWCPIHiMc2ZMQk9yp6lCZ4TZFYXl4P0dDSGed1ZfgYHYHf5MGJTiDIWbHgs1ImCCKStx0L1c76qHsx5SGH2tlCMT-LqEWTUBOmsX15eAdgnpr0"
+    },
+    {
+      "id": "preset-hd-storybook-platformer",
+      "title": "HD Storybook Platformer",
+      "version": "1.0.0",
+      "genre": "side-platformer",
+      "author": "Nibgrid",
+      "license": "CC0-1.0",
+      "description": "Hand-painted HD-2D side-platformer Art Bible (128x128, top-left sunlit rim, forest canopy & ochre palette).",
+      "tags": [
+        "preset",
+        "side-platformer",
+        "hd-2d",
+        "painterly"
+      ],
+      "assetCount": 2,
+      "zipUrl": "./preset-hd-storybook-platformer.nibgrid-pack.zip",
+      "sha256": "5f775271774951e56fb5499dbcea34d8c425442d17500636730d13c2517887c4",
+      "shareHash": "#share=v1.eNpFkc1u2zAQhF-FYC4tIAWy5NaJb5Flwz0UCNpDD0UOlLiSGFFcYrlKYgR595DO320w3G92MXyWk3FabqUizlvTWpCZdGqGaB0b8ZeRTi3iJG6t4h5pBhLfHlaXxWXxPU5Gqj5D22fpCe-hY4MussFoyENHaC1QHLRmGNm4IT4x-txCz2_4b9Rp16jzUkeHFQ3A_4zmUW5X5dWHc4QU8G55ZYE5Yv_lxepQrstVJC-q-ke5vk7qZ31dXBVJ7Xb7qtkn1axvqk2V1OFm3-yapOrdevNGHA71pqjkXSYHtBrcH-iBwHVQW2x_6RBXxbfAJwu3hLOPl8hROZ17ZRyDFscmLxvhv0oy1i6BSaU-MtFZUE4YN8XRDh3jQiETYXHWsOjAijAqHesRfUwXi_cxIXWUiUdFswif35BgUiGV52CI6Q9fB2lCfw7Cx0z0FpHSQQ4y0S7hJFrVTQPh4nQmGJ7O2Qw0K5rky8sri9qptw"
     }
   ]
 }

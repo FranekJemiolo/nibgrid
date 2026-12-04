@@ -1,8 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle,
-  CheckCircle2,
-  Code2,
   Download,
   FileArchive,
   Link2,
@@ -13,6 +10,8 @@ import {
   Sparkles,
   Vault,
 } from 'lucide-react';
+import { ShaderCodeDock } from './ShaderCodeDock';
+import { ShaderUniformList } from './ShaderUniformList';
 import { strToU8 } from 'fflate';
 import type {
   PostProcessConfig,
@@ -57,22 +56,6 @@ interface ShaderStudioProps {
   readonly shaderConfig: ShaderConfig;
   readonly onChangeConfig: (next: ShaderConfig) => void;
   readonly onSaveToProject: (saved: ShaderConfig) => Promise<void>;
-}
-
-function rgbArrayToHex(rgb: readonly number[]): string {
-  const clampByte = (v: number) => Math.max(0, Math.min(255, Math.round((v ?? 0) * 255)));
-  const hex = (v: number) => clampByte(v).toString(16).padStart(2, '0');
-  return `#${hex(rgb[0] ?? 1)}${hex(rgb[1] ?? 1)}${hex(rgb[2] ?? 1)}`;
-}
-
-function hexToRgbNorm(hex: string): [number, number, number] {
-  const clean = hex.replace('#', '').trim();
-  if (clean.length !== 6) return [1, 1, 1];
-  const r = Number.parseInt(clean.slice(0, 2), 16);
-  const g = Number.parseInt(clean.slice(2, 4), 16);
-  const b = Number.parseInt(clean.slice(4, 6), 16);
-  if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) return [1, 1, 1];
-  return [Number((r / 255).toFixed(3)), Number((g / 255).toFixed(3)), Number((b / 255).toFixed(3))];
 }
 
 function mergeUniformDefaults(
@@ -666,147 +649,11 @@ export function ShaderStudio({
         </div>
 
         {/* Dynamic Uniform Controls */}
-        <div className="flex-1 space-y-2.5 border-t border-[#2A2A2E] pt-2">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-              Shader Uniforms ({transpiled.uniforms.length})
-            </span>
-          </div>
-
-          {transpiled.uniforms.length === 0 ? (
-            <p className="text-xs text-zinc-500">
-              No `uniform` parameters detected in shader source.
-            </p>
-          ) : (
-            transpiled.uniforms.map((uniform) => {
-              const rawVal = shaderConfig.uniformValues[uniform.name] ?? uniform.defaultValue;
-              if (uniform.isColor && (uniform.type === 'vec4' || uniform.type === 'vec3')) {
-                const arr = Array.isArray(rawVal) ? rawVal : [1, 1, 1, 1];
-                const hex = rgbArrayToHex(arr);
-                const alpha = arr[3] ?? 1;
-                return (
-                  <div
-                    key={uniform.name}
-                    className="space-y-1.5 rounded border border-[#2A2A2E] bg-[#121214] p-2"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[11px] text-zinc-200">{uniform.name}</span>
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-mono text-[10px] text-zinc-400">{hex}</span>
-                        <input
-                          type="color"
-                          aria-label={`${uniform.name} color`}
-                          data-testid={`shader-uniform-color-${uniform.name}`}
-                          value={hex}
-                          onChange={(e) => {
-                            const [r, g, b] = hexToRgbNorm(e.target.value);
-                            if (uniform.type === 'vec3') {
-                              handleUniformChange(uniform.name, [r, g, b]);
-                            } else {
-                              handleUniformChange(uniform.name, [r, g, b, alpha]);
-                            }
-                          }}
-                          className="h-6 w-8 cursor-pointer rounded border border-[#2A2A2E] bg-transparent"
-                        />
-                      </div>
-                    </div>
-                    {uniform.type === 'vec4' && (
-                      <ScrubInput
-                        label={`${uniform.name} alpha`}
-                        value={alpha}
-                        min={0}
-                        max={1}
-                        step={0.01}
-                        decimals={2}
-                        testId={`shader-uniform-alpha-${uniform.name}`}
-                        onChange={(nextAlpha) =>
-                          handleUniformChange(uniform.name, [
-                            arr[0] ?? 1,
-                            arr[1] ?? 1,
-                            arr[2] ?? 1,
-                            nextAlpha,
-                          ])
-                        }
-                      />
-                    )}
-                  </div>
-                );
-              }
-
-              if (uniform.type === 'bool') {
-                return (
-                  <label
-                    key={uniform.name}
-                    className="flex cursor-pointer items-center justify-between rounded border border-[#2A2A2E] bg-[#121214] px-2.5 py-1.5 text-xs text-zinc-200"
-                  >
-                    <span className="font-mono text-[11px]">{uniform.name}</span>
-                    <input
-                      type="checkbox"
-                      data-testid={`shader-uniform-bool-${uniform.name}`}
-                      checked={Boolean(rawVal)}
-                      onChange={(e) => handleUniformChange(uniform.name, e.target.checked)}
-                      className="accent-amber-400"
-                    />
-                  </label>
-                );
-              }
-
-              if (uniform.type === 'float' || uniform.type === 'int') {
-                const numVal = typeof rawVal === 'number' ? rawVal : Number(rawVal) || 0;
-                const step =
-                  uniform.type === 'int' ? Math.max(1, uniform.step ?? 1) : (uniform.step ?? 0.01);
-                return (
-                  <ScrubInput
-                    key={uniform.name}
-                    label={uniform.name}
-                    value={numVal}
-                    min={uniform.min ?? 0}
-                    max={uniform.max ?? 2}
-                    step={step}
-                    decimals={uniform.type === 'int' ? 0 : 2}
-                    testId={`shader-uniform-${uniform.name}`}
-                    onChange={(v) => handleUniformChange(uniform.name, v)}
-                  />
-                );
-              }
-
-              const arr = Array.isArray(rawVal) ? rawVal : [0, 0, 0, 0];
-              const axes =
-                uniform.type === 'vec2'
-                  ? ['x', 'y']
-                  : uniform.type === 'vec3'
-                    ? ['x', 'y', 'z']
-                    : ['x', 'y', 'z', 'w'];
-              return (
-                <div
-                  key={uniform.name}
-                  className="space-y-1 rounded border border-[#2A2A2E] bg-[#121214] p-2"
-                >
-                  <span className="block font-mono text-[11px] text-zinc-300">{uniform.name}</span>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {axes.map((axis, idx) => (
-                      <ScrubInput
-                        key={axis}
-                        label={axis}
-                        value={arr[idx] ?? 0}
-                        min={-16}
-                        max={16}
-                        step={0.05}
-                        decimals={2}
-                        testId={`shader-uniform-${uniform.name}-${axis}`}
-                        onChange={(v) => {
-                          const nextArr = [...arr];
-                          nextArr[idx] = v;
-                          handleUniformChange(uniform.name, nextArr);
-                        }}
-                      />
-                    ))}
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
+        <ShaderUniformList
+          uniforms={transpiled.uniforms}
+          uniformValues={shaderConfig.uniformValues}
+          onUniformChange={handleUniformChange}
+        />
       </aside>
 
       {/* Center Stage: Live WebGL2 Uniform Preview */}
@@ -990,115 +837,18 @@ export function ShaderStudio({
       </section>
 
       {/* Right Dock: Source Editor, .tres Preview & Diagnostics */}
-      <aside className="flex min-h-0 flex-col rounded border border-[#2A2A2E] bg-[#1A1A1D]">
-        <div className="flex items-center justify-between border-b border-[#2A2A2E] px-3 py-2">
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              data-testid="shader-code-tab-gdshader"
-              onClick={() => setCodeTab('gdshader')}
-              className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-xs font-medium ${
-                codeTab === 'gdshader'
-                  ? 'bg-[#2A2A2E] text-zinc-100'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <Code2 className="h-3.5 w-3.5" />
-              .gdshader Source
-            </button>
-            <button
-              type="button"
-              data-testid="shader-code-tab-tres"
-              onClick={() => setCodeTab('tres')}
-              className={`rounded px-2.5 py-1 text-xs font-medium ${
-                codeTab === 'tres'
-                  ? 'bg-[#2A2A2E] text-zinc-100'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              ShaderMaterial .tres
-            </button>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {uxMode === 'creator' && (
-              <button
-                type="button"
-                data-testid="shader-toggle-code-btn"
-                onClick={() => setCodeCollapsed((prev) => !prev)}
-                className="rounded border border-slate-700 bg-slate-800/80 px-2 py-0.5 text-[10px] font-medium text-slate-300 hover:border-slate-500 hover:text-white"
-              >
-                {isCodeCollapsed ? 'Show Code' : 'Tuck Code'}
-              </button>
-            )}
-            <span className="inline-flex items-center gap-1 text-[11px]">
-              {allErrors.length === 0 ? (
-                <span
-                  data-testid="shader-compile-ok"
-                  className="inline-flex items-center gap-1 text-emerald-400"
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  Valid
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 text-rose-400">
-                  <AlertTriangle className="h-3.5 w-3.5" />
-                  {allErrors.length} error{allErrors.length > 1 ? 's' : ''}
-                </span>
-              )}
-            </span>
-          </div>
-        </div>
-
-        {/* Inline Diagnostics Banner */}
-        {(allErrors.length > 0 || transpiled.warnings.length > 0) && (
-          <div
-            data-testid="shader-diagnostics"
-            className={`space-y-1 border-b px-3 py-2 text-[11px] ${
-              allErrors.length > 0
-                ? 'border-rose-500/40 bg-rose-950/35 text-rose-200'
-                : 'border-amber-500/40 bg-amber-950/35 text-amber-200'
-            }`}
-          >
-            {allErrors.map((err, i) => (
-              <p key={`err-${i}`} className="font-mono">
-                Error: {err}
-              </p>
-            ))}
-            {transpiled.warnings.map((warn, i) => (
-              <p key={`warn-${i}`} className="font-mono text-amber-200">
-                Warning: {warn}
-              </p>
-            ))}
-          </div>
-        )}
-
-        {isCodeCollapsed ? (
-          <div className="flex flex-1 items-center justify-center p-4 text-center text-xs text-slate-400">
-            Raw shader source tucked away in Creator Mode. Click <strong>Show Code</strong> or
-            switch to <strong>Pro Mode</strong> to edit `.gdshader` source directly.
-          </div>
-        ) : (
-          <div className="min-h-0 flex-1 p-2.5">
-            {codeTab === 'gdshader' ? (
-              <textarea
-                data-testid="shader-code-editor"
-                spellCheck={false}
-                value={shaderConfig.gdshaderSource}
-                onChange={(e) => handleSourceChange(e.target.value)}
-                className="h-full min-h-[260px] w-full resize-none rounded border border-[#2A2A2E] bg-[#121214] p-2.5 font-mono text-[11px] leading-relaxed text-zinc-100 focus:border-amber-400 focus:outline-none"
-              />
-            ) : (
-              <pre
-                data-testid="shader-tres-preview"
-                className="h-full min-h-[260px] overflow-auto rounded border border-[#2A2A2E] bg-[#121214] p-2.5 font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-words text-zinc-200"
-              >
-                {tresPreviewText}
-              </pre>
-            )}
-          </div>
-        )}
-      </aside>
+      <ShaderCodeDock
+        codeTab={codeTab}
+        onChangeCodeTab={setCodeTab}
+        uxMode={uxMode}
+        isCodeCollapsed={isCodeCollapsed}
+        onToggleCodeCollapsed={() => setCodeCollapsed((prev) => !prev)}
+        allErrors={allErrors}
+        warnings={transpiled.warnings}
+        gdshaderSource={shaderConfig.gdshaderSource}
+        tresPreviewText={tresPreviewText}
+        onSourceChange={handleSourceChange}
+      />
     </div>
   );
 }

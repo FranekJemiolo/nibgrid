@@ -39,6 +39,7 @@ import { ArtDirectorQaPanel } from './ArtDirectorQaPanel';
 import { BatchRunnerDrawer } from './BatchRunnerDrawer';
 import { FixItCardList } from './FixItCardList';
 import { buildFixItCards } from './fixItEngine';
+import { StyleHealthDashboard } from './StyleHealthDashboard';
 
 type AuditFilterMode = 'all' | 'fail' | 'warn' | 'stale' | 'sprites' | 'audio';
 
@@ -742,6 +743,16 @@ export function AuditMatrixView() {
             </button>
           </div>
         </div>
+
+        {/* M89: Deterministic Style Health Dashboard + One-Click Batch Fixes */}
+        <StyleHealthDashboard
+          project={activeProject}
+          sprites={auditableSprites}
+          decodedSprites={decodedSprites}
+          onFixed={async () => {
+            await refreshSpriteNodes(activeProject.id);
+          }}
+        />
 
         {/* M32: Vision-LLM Art Director Visual QA Panel */}
         <ArtDirectorQaPanel

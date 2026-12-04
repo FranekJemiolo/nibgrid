@@ -1320,6 +1320,30 @@
 - `VITE_BASE_PATH=/nibgrid/ npm run build` & `npm run build:ext`: passed.
 - `npm run export:demo-godot -- /tmp/nibgrid-m88-verify`: passed (`208` files, `checkedReferences: 153`, `brokenReferences: 0`).
 - GitHub Actions 4-platform release build (`Web`, `Windows Desktop`, `macOS`, `Linux/X11`) + `playtest_report.json` + `butler push --dry-run` queued via `CI` (`godot-release-pipeline-smoke`) on push.
+---
+
+## Milestone 89 (2026-12-04): Style Health Dashboard, Preset Pack Library, Nightly Live Contracts & Code Health
+
+### Architectural Decisions & Trade-Offs
+
+- **Deterministic Style Health Metrics & Batch Auto-Fixes (`src/processing/styleHealth.ts`, `src/processing/styleHealthFixes.ts`, `src/ui/audit/StyleHealthDashboard.tsx`, `src/ui/audit/AuditMatrixView.tsx`):** Implemented `measurePaletteCompliance()`, `measureOutlineWidth()`, `measureNormalLightDirection()`, `measurePixelGridAlignment()`, `evaluateSpriteStyleHealth()`, and `summarizeProjectStyleHealth()` inside Audit Matrix, paired with one-click Dexie batch fixes (`runStyleHealthBatchFix()` for `'palette-snap'`, `'demixel'`, `'relight'`) that supersede processed blobs without leaving orphaned records (`findOrphanBlobIds() === []`).
+- **5 Versioned Style Preset Packs (`src/share/presetPackLibrary.ts`, `scripts/generate-preset-packs.ts`, `public/packs/starter-catalog.json`, `src/ui/share/PackFeedBrowser.tsx`, `src/ui/share/ShareRecipeModal.tsx`):** Added 5 `v1.0.0` genre/style presets (`16-Bit Metroidvania`, `Cozy Pastel Farm`, `1-Bit Dungeon`, `Neon Cyber Shmup`, `HD Storybook Platformer`) with `.nibgrid-pack.zip` bundles, verified SHA-256 checksums, and `#share=v1.` one-click Art Bible application.
+- **Nightly Live Provider Contracts & `max-lines <= 1000` Refactor (`scripts/run-live-provider-contracts.ts`, `.github/workflows/nightly-live-contracts.yml`, `eslint.config.js`):** Added daily/dispatch contract suite testing `GeminiProvider` (`x-goog-api-key` header only, 0 `?key=` URL params) and `ComfyUiProvider` (`/system_stats`) against live secrets when set or ephemeral localhost stubs otherwise, with full `redactSecrets()` sanitization. Enabled ESLint `'max-lines'` (`max: 1000`) across `src/**/*.{ts,tsx}` and decomposed 21 large UI, store, repository, agent-tool, and Godot exporter modules cleanly below 1,000 lines while keeping all `data-testid`s and routing/parity contracts intact.
+
+### Verification Results
+
+- `grep -rn "?key=" src packages --include='*.ts'`: `0` matches.
+- `node scripts/run-ts-script.mjs scripts/run-live-provider-contracts.ts`: passed (`ok: true`, `verifiedHeaderAuth: true`, `zeroQueryKeyParams: true`).
+- `npm run format:check`: passed (`Prettier` clean across all matched files).
+- `npm run typecheck`: passed (`tsc --noEmit`, `0` errors).
+- `npm run lint`: passed (`eslint .`, `0` errors, 0 `max-lines` violations).
+- `npm run verify:parity`: passed (`verify-parity` `ok: true`, `tabCount: 21`, `studioToolCount: 13`, `mcpToolCount: 14`; `verify-routing` `ok: true`, `scannedFiles: 333`, `violations: []`).
+- `npm run test:unit`: passed (`120` test files, `424/424` tests passed, including `tests/unit/m89-style-health-presets.test.ts` and `tests/unit/m29-url-pack-share.test.ts`).
+- `python3 -m unittest tests/unit/test_nibgrid_bridge.py -v`: passed (`6/6` tests).
+- `npm run test:e2e`: passed (`100/100` Chromium Playwright tests passed, including `tests/e2e/m89-style-health-presets-e2e.spec.ts` with 0 console/page errors).
+- `VITE_BASE_PATH=/nibgrid/ npm run build` & `npm run build:ext`: passed (`commandCount: 5, customEditorCount: 3, mcpToolCount: 14`).
+- `npm run export:demo-godot -- /tmp/nibgrid-m89-verify`: passed (`208` files, `checkedReferences: 153`, `brokenReferences: 0`).
+
 
 
 

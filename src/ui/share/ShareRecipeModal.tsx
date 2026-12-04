@@ -31,6 +31,7 @@ export function ShareRecipeModal({ outgoingRecipe, onCloseOutgoing }: ShareRecip
     spriteNodes,
     createProject,
     navigate,
+    refreshProjects,
     refreshSpriteNodes,
     refreshVaultItems,
     saveSliceJobRecord,
@@ -192,6 +193,7 @@ export function ShareRecipeModal({ outgoingRecipe, onCloseOutgoing }: ShareRecip
 
       if (r.kind === 'art-bible') {
         await repository.updateProjectArtBible(targetProj.id, r.artBible);
+        await refreshProjects();
         dismissIncoming();
         await navigate({ screen: 'bible', projectId: targetProj.id });
         return;

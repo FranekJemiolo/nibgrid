@@ -17,6 +17,8 @@ export const PACK_FEEDS_STORAGE_KEY = 'nibgrid.packFeeds.v1';
 export const PackEntrySchema = z.object({
   id: z.string().trim().min(1).max(80),
   title: z.string().trim().min(1).max(120),
+  version: z.string().trim().min(1).max(32).optional(),
+  genre: z.string().trim().min(1).max(40).optional(),
   author: z.string().trim().min(1).max(80),
   license: z.string().trim().min(1).max(40).default('CC0-1.0'),
   description: z.string().max(400).default(''),
@@ -27,6 +29,7 @@ export const PackEntrySchema = z.object({
     .string()
     .regex(/^[0-9a-f]{64}$/)
     .optional(),
+  shareHash: z.string().startsWith('#share=v1.').optional(),
 });
 export type PackEntry = z.infer<typeof PackEntrySchema>;
 
@@ -54,6 +57,7 @@ export const PackManifestItemSchema = z.object({
 export const NibgridPackManifestSchema = z.object({
   schemaVersion: z.literal(1),
   packId: z.string().min(1),
+  version: z.string().trim().min(1).max(32).optional(),
   title: z.string().min(1),
   author: z.string().optional(),
   license: z.string().optional(),
@@ -148,6 +152,7 @@ export async function fetchPackCatalog(
  */
 export async function buildNibgridPackZip(input: {
   readonly packId: string;
+  readonly version?: string;
   readonly title: string;
   readonly author?: string;
   readonly license?: string;
@@ -178,6 +183,7 @@ export async function buildNibgridPackZip(input: {
   const manifest = NibgridPackManifestSchema.parse({
     schemaVersion: 1,
     packId: input.packId,
+    ...(input.version ? { version: input.version } : {}),
     title: input.title,
     ...(input.author ? { author: input.author } : {}),
     ...(input.license ? { license: input.license } : {}),

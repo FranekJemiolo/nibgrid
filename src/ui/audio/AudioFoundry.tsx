@@ -1,19 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { AudioSourceSidebar } from './AudioSourceSidebar';
 import {
-  AlertTriangle,
-  Dices,
-  Download,
-  FileArchive,
-  FolderOutput,
-  Mic,
-  Music,
-  Play,
-  Repeat,
-  Save,
-  Sparkles,
-  Square,
-  Trash2,
-} from 'lucide-react';
+  AudioExportAside,
+  AudioTransportStage,
+  drawAudioWaveformToCanvas,
+  writeAudioVariationsToDirectory,
+} from './AudioStageAndExportPanels';
 import { STARTER_CONTOUR_PATCHES, type ContourTimbrePatch } from '../../audio/contourPatchSchema';
 import {
   GOOGLE_AUDIO_PRESETS,
@@ -43,12 +35,7 @@ import type {
 } from '../../audio/types';
 import { repository } from '../../db/database';
 import { inferEventSignalForSfxCue } from '../../domain/audioGameplay';
-import {
-  SFX_SIGNAL_BINDING_VALUES,
-  createDefaultAudioPostProcessConfig,
-  type AudioAsset,
-  type SfxSignalBinding,
-} from '../../domain/schemas';
+import { createDefaultAudioPostProcessConfig, type SfxSignalBinding } from '../../domain/schemas';
 import { buildAudioRecipe, packageAudioZip } from '../../export/audioExport';
 import { supportsFileSystemAccess } from '../../export/fsAccess';
 import { toAssetSlug, triggerBlobDownload } from '../../export/zipPackager';
@@ -57,11 +44,7 @@ import { createMonotonicRequestGuard } from '../../workers/postprocessClient';
 import { runAudioPipelineInWorker } from '../../workers/audioClient';
 import { type AudioWorkerSuccess } from '../../workers/audio.worker';
 import { useAppStore } from '../../store/useAppStore';
-import { MicSketchPanel, type HumQuickChipId } from './MicSketchPanel';
-import { PitchRibbonCanvas } from './PitchRibbonCanvas';
-
-const TTS_VOICES = ['Fenrir', 'Puck', 'Charon', 'Kore', 'Aoede'] as const;
-const VOCAL_TAG_CHIPS = ['<grunt>', '<chuckle>', '<gasp>', '<sigh>', '<pause>'] as const;
+import { type HumQuickChipId } from './MicSketchPanel';
 
 export function AudioFoundry() {
   const {
@@ -322,76 +305,17 @@ export function AudioFoundry() {
   useEffect(() => {
     const canvas = waveformCanvasRef.current;
     if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const w = canvas.width;
-    const h = canvas.height;
-    ctx.fillStyle = '#090D16';
-    ctx.fillRect(0, 0, w, h);
-
-    // Center line
-    ctx.fillStyle = '#1E293B';
-    ctx.fillRect(0, Math.floor(h / 2), w, 1);
-
-    const raw = effectiveRawPcm;
-    const proc = activeVariation?.buffer;
-    const primary = abMode === 'raw' ? raw : (proc ?? raw);
-    if (!primary || primary.samples.length === 0) return;
-
-    // Ghost outline of raw signal behind processed waveform
-    if (abMode === 'processed' && raw && raw.samples.length > 0) {
-      const ch = raw.channels;
-      const frames = Math.floor(raw.samples.length / ch);
-      ctx.fillStyle = 'rgba(100, 116, 139, 0.28)';
-      for (let x = 0; x < w; x++) {
-        const f0 = Math.floor((x / w) * frames);
-        const f1 = Math.max(f0 + 1, Math.floor(((x + 1) / w) * frames));
-        let pk = 0;
-        for (let f = f0; f < f1 && f < frames; f += Math.max(1, Math.floor((f1 - f0) / 8))) {
-          pk = Math.max(pk, Math.abs(raw.samples[f * ch] ?? 0));
-        }
-        const barH = Math.max(1, Math.round(pk * (h * 0.86)));
-        ctx.fillRect(x, Math.floor((h - barH) / 2), 1, barH);
-      }
-    }
-
-    // Active waveform
-    const ch = primary.channels;
-    const frames = Math.floor(primary.samples.length / ch);
-    ctx.fillStyle = abMode === 'raw' ? '#38BDF8' : '#6366F1';
-    for (let x = 0; x < w; x++) {
-      const f0 = Math.floor((x / w) * frames);
-      const f1 = Math.max(f0 + 1, Math.floor(((x + 1) / w) * frames));
-      let pk = 0;
-      for (let f = f0; f < f1 && f < frames; f += Math.max(1, Math.floor((f1 - f0) / 8))) {
-        pk = Math.max(pk, Math.abs(primary.samples[f * ch] ?? 0));
-      }
-      const barH = Math.max(2, Math.round(pk * (h * 0.86)));
-      ctx.fillRect(x, Math.floor((h - barH) / 2), 1, barH);
-    }
-
-    // Crop boundary handles & dim overlays
-    if (rawDurationSec > 0 && (postProcess.cropStartSec > 0 || postProcess.cropEndSec > 0)) {
-      const startX = Math.round((postProcess.cropStartSec / rawDurationSec) * w);
-      const endSec = postProcess.cropEndSec > 0 ? postProcess.cropEndSec : rawDurationSec;
-      const endX = Math.round((endSec / rawDurationSec) * w);
-      ctx.fillStyle = 'rgba(2, 6, 23, 0.55)';
-      if (startX > 0) ctx.fillRect(0, 0, startX, h);
-      if (endX < w) ctx.fillRect(endX, 0, w - endX, h);
-      ctx.fillStyle = '#22D3EE';
-      ctx.fillRect(Math.max(0, startX), 0, 2, h);
-      ctx.fillStyle = '#F59E0B';
-      ctx.fillRect(Math.min(w - 2, endX), 0, 2, h);
-    }
-
-    // Loop crossfade seam marker
-    if (postProcess.seamlessLoop && displayedDurationSec > 0) {
-      const crossSec = postProcess.loopCrossfadeMs / 1000;
-      const seamX = Math.min(w - 2, Math.max(4, Math.round((crossSec / displayedDurationSec) * w)));
-      ctx.fillStyle = '#10B981';
-      ctx.fillRect(seamX, 0, 2, h);
-    }
+    drawAudioWaveformToCanvas(canvas, {
+      raw: effectiveRawPcm,
+      processed: activeVariation?.buffer,
+      abMode,
+      rawDurationSec,
+      cropStartSec: postProcess.cropStartSec,
+      cropEndSec: postProcess.cropEndSec,
+      seamlessLoop: postProcess.seamlessLoop,
+      loopCrossfadeMs: postProcess.loopCrossfadeMs,
+      displayedDurationSec,
+    });
   }, [
     workerResult,
     effectiveRawPcm,
@@ -934,27 +858,10 @@ export function AudioFoundry() {
   const handleExportLocalFolder = async () => {
     if (!supportsFileSystemAccess()) return;
     try {
-      const picker = (
-        window as Window & {
-          showDirectoryPicker?: () => Promise<FileSystemDirectoryHandle>;
-        }
-      ).showDirectoryPicker;
-      if (!picker) return;
-      const dir = await picker();
-      const { slug, recipe, variations } = buildCurrentRecipeAndSlug();
-      for (const v of variations) {
-        const fh = await dir.getFileHandle(`${slug}${v.filenameSuffix}`, { create: true });
-        const writable = await fh.createWritable();
-        const copy = new Uint8Array(v.wavBytes.byteLength);
-        copy.set(v.wavBytes);
-        await writable.write(copy);
-        await writable.close();
+      const count = await writeAudioVariationsToDirectory(buildCurrentRecipeAndSlug());
+      if (count > 0) {
+        setStatusNotice(`Exported ${count} WAV(s) to local folder.`);
       }
-      const rfh = await dir.getFileHandle(`${slug}.audio.recipe.json`, { create: true });
-      const rw = await rfh.createWritable();
-      await rw.write(`${JSON.stringify(recipe, null, 2)}\n`);
-      await rw.close();
-      setStatusNotice(`Exported ${variations.length} WAV(s) to local folder.`);
     } catch (err: unknown) {
       if (err instanceof Error && err.name === 'AbortError') return;
       setErrorMessage(err instanceof Error ? err.message : 'Local folder export failed.');
@@ -977,839 +884,107 @@ export function AudioFoundry() {
       data-testid="audio-foundry"
       className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)_320px]"
     >
-      {/* Left Pane: Source Mode Tabs + Presets / Mic Sketch Authoring */}
-      <aside className="space-y-4 overflow-y-auto border-b border-slate-800 bg-slate-900/70 p-4 lg:border-r lg:border-b-0">
-        {/* Source Mode Switcher */}
-        <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-slate-800 bg-slate-950 p-1 text-[11px]">
-          <button
-            type="button"
-            data-testid="audio-tab-presets"
-            onClick={() => {
-              if (isRecordingMic) {
-                void handleStopRecording();
-              }
-              setSourceTab('presets');
-              setErrorMessage(null);
-            }}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 font-semibold transition-colors ${
-              sourceTab === 'presets'
-                ? 'bg-indigo-600 text-white'
-                : 'text-slate-300 hover:bg-slate-900'
-            }`}
-          >
-            <Music className="h-3.5 w-3.5" />
-            Presets &amp; Google
-          </button>
-          <button
-            type="button"
-            data-testid="audio-tab-mic-sketch"
-            onClick={() => {
-              setSourceTab('mic-sketch');
-              setErrorMessage(null);
-            }}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 font-semibold transition-colors ${
-              sourceTab === 'mic-sketch'
-                ? 'bg-cyan-600 text-white'
-                : 'text-slate-300 hover:bg-slate-900'
-            }`}
-          >
-            <Mic className="h-3.5 w-3.5" />
-            Mic Sketch
-          </button>
-        </div>
+      <AudioSourceSidebar
+        appRoute={appRoute}
+        signalBinding={signalBinding}
+        sourceTab={sourceTab}
+        isRecordingMic={isRecordingMic}
+        sketchResult={sketchResult}
+        humRoute={humRoute}
+        contourPatch={contourPatch}
+        humPrompt={humPrompt}
+        ttsVoice={ttsVoice}
+        ttsStyle={ttsStyle}
+        abMode={abMode}
+        isGeneratingRemote={isGeneratingRemote}
+        micVuLevel={micVuLevel}
+        micElapsedSec={micElapsedSec}
+        costLabel={costEstimate.label}
+        categoryFilter={categoryFilter}
+        visiblePresets={visiblePresets}
+        selectedPresetId={selectedPresetId}
+        route={route}
+        modelId={modelId}
+        ttsScript={ttsScript}
+        nonVocalTags={nonVocalTags}
+        bpm={bpm}
+        mood={mood}
+        promptText={promptText}
+        attachSprite={attachSprite}
+        synthParams={synthParams}
+        onSetSourceTab={setSourceTab}
+        onClearError={() => setErrorMessage(null)}
+        onStopRecording={handleStopRecording}
+        onStartRecording={handleStartRecording}
+        onUploadWavSketch={handleUploadWavSketch}
+        onSetHumRoute={setHumRoute}
+        onSetHumRemotePcm={setHumRemotePcm}
+        onSetHumModelId={setHumModelId}
+        onSetHumPrompt={setHumPrompt}
+        onSetTtsVoice={setTtsVoice}
+        onSetTtsStyle={setTtsStyle}
+        onSetContourPatch={setContourPatch}
+        onApplyHumChip={handleApplyHumChip}
+        onTransformHumSketch={handleTransformHumSketch}
+        onToggleAbMode={() => setAbMode((m) => (m === 'processed' ? 'raw' : 'processed'))}
+        onPlay={handlePlay}
+        onSetCategoryFilter={setCategoryFilter}
+        onSelectPreset={handleSelectPreset}
+        onSetRoute={setRoute}
+        onSetModelId={setModelId}
+        onSetSourcePcm={setSourcePcm}
+        onSetTtsScript={setTtsScript}
+        onSetBpm={setBpm}
+        onSetMood={setMood}
+        onSetPromptText={setPromptText}
+        onSetAttachSprite={setAttachSprite}
+        onGenerateAudio={handleGenerateAudio}
+        onSetSynthParams={setSynthParams}
+      />
 
-        {sourceTab === 'mic-sketch' && appRoute.screen === 'audio' && appRoute.cueSlug && (
-          <div
-            data-testid="audio-hum-manifest-banner"
-            className="rounded-md border border-cyan-500/40 bg-cyan-950/35 px-3 py-2 text-[11px] text-cyan-100"
-          >
-            Linked from Asset Needs cue{' '}
-            <span className="font-mono font-semibold">{appRoute.cueSlug}</span> · EventBus:{' '}
-            <span className="font-mono font-semibold">{signalBinding || 'unbound'}</span>
-          </div>
-        )}
+      <AudioTransportStage
+        loopPlay={loopPlay}
+        abMode={abMode}
+        sourceTab={sourceTab}
+        activeVariation={activeVariation}
+        displayedDurationSec={displayedDurationSec}
+        sketchResult={sketchResult}
+        waveformCanvasRef={waveformCanvasRef}
+        postProcess={postProcess}
+        maxCropSec={maxCropSec}
+        workerResult={workerResult}
+        selectedVarIdx={selectedVarIdx}
+        errorMessage={errorMessage}
+        statusNotice={statusNotice}
+        onPlay={handlePlay}
+        onStop={handleStop}
+        onSetLoopPlay={setLoopPlay}
+        onToggleAbMode={() => setAbMode((m) => (m === 'processed' ? 'raw' : 'processed'))}
+        onSetPostProcess={setPostProcess}
+        onSetSelectedVarIdx={setSelectedVarIdx}
+      />
 
-        {sourceTab === 'mic-sketch' ? (
-          <MicSketchPanel
-            isActiveTab={sourceTab === 'mic-sketch'}
-            sketchResult={sketchResult}
-            humRoute={humRoute}
-            contourPatch={contourPatch}
-            promptText={humPrompt}
-            ttsVoice={ttsVoice}
-            ttsStyle={ttsStyle}
-            abMode={abMode}
-            isRecording={isRecordingMic}
-            isTransforming={isGeneratingRemote}
-            vuLevel={micVuLevel}
-            recordingSec={micElapsedSec}
-            onStartRecording={() => void handleStartRecording()}
-            onStopRecording={() => void handleStopRecording()}
-            onUploadWav={(file) => void handleUploadWavSketch(file)}
-            onSelectRoute={(nextRoute) => {
-              setHumRoute(nextRoute);
-              if (nextRoute === 'local-contour') {
-                setHumRemotePcm(null);
-                setHumModelId('local-contour-follow');
-              } else if (nextRoute === 'hum-to-timbre') {
-                setHumRemotePcm(null);
-                setHumModelId('gemini-2.5-flash');
-              } else if (nextRoute === 'hum-to-lyria') {
-                setHumModelId('lyria-3-clip-preview');
-              } else if (nextRoute === 'hum-to-tts') {
-                setHumModelId('gemini-3.8-flash-tts');
-              }
-            }}
-            onChangePrompt={setHumPrompt}
-            onChangeTtsVoice={setTtsVoice}
-            onChangeTtsStyle={setTtsStyle}
-            onChangePatch={setContourPatch}
-            onApplyChip={handleApplyHumChip}
-            onTransformSketch={() => void handleTransformHumSketch()}
-            onToggleAbMode={() => setAbMode((m) => (m === 'processed' ? 'raw' : 'processed'))}
-            onPlayAb={() => void handlePlay()}
-          />
-        ) : (
-          <>
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <h2 className="flex items-center gap-2 text-xs font-semibold tracking-wider text-slate-200 uppercase">
-                  <Music className="h-3.5 w-3.5 text-indigo-400" />
-                  Google Audio Presets (12)
-                </h2>
-                <span
-                  data-testid="audio-cost-badge"
-                  className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-200"
-                >
-                  {costEstimate.label}
-                </span>
-              </div>
-
-              <div className="flex flex-wrap gap-1 text-[11px]">
-                {(['all', 'sfx', 'ui', 'voice', 'music', 'ambience'] as const).map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    data-testid={`audio-cat-${cat}`}
-                    onClick={() => setCategoryFilter(cat)}
-                    className={`rounded border px-2 py-0.5 uppercase ${
-                      categoryFilter === cat
-                        ? 'border-indigo-500 bg-indigo-600 font-semibold text-white'
-                        : 'border-slate-700 bg-slate-950 text-slate-300'
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                ))}
-              </div>
-
-              <div className="grid max-h-48 grid-cols-1 gap-1.5 overflow-y-auto pr-1">
-                {visiblePresets.map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    data-testid={`audio-preset-${preset.id}`}
-                    onClick={() => handleSelectPreset(preset.id)}
-                    className={`flex items-center justify-between rounded-md border px-2.5 py-1.5 text-left text-xs transition-colors ${
-                      selectedPresetId === preset.id
-                        ? 'border-indigo-500 bg-indigo-600/20 text-white'
-                        : 'border-slate-800 bg-slate-950/70 text-slate-300 hover:border-slate-700'
-                    }`}
-                  >
-                    <span className="font-medium">{preset.label}</span>
-                    <span className="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
-                      {preset.route}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Execution Route & Single-Key Actions */}
-            <div className="space-y-3 rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-xs">
-              <label className="block space-y-1">
-                <span className="font-semibold text-slate-200">Generation Route</span>
-                <select
-                  data-testid="audio-route-select"
-                  value={route}
-                  onChange={(e) => {
-                    const nextRoute = e.target.value as GoogleAudioRoute;
-                    setRoute(nextRoute);
-                    if (nextRoute === 'lyria-clip') setModelId('lyria-3-clip-preview');
-                    if (nextRoute === 'lyria-full') setModelId('lyria-3.5');
-                    if (nextRoute === 'gemini-tts') setModelId('gemini-3.8-flash-tts');
-                    if (nextRoute === 'gemini-to-synth') setModelId('gemini-2.5-flash');
-                    if (nextRoute === 'local-synth') setSourcePcm(null);
-                  }}
-                  className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-slate-200"
-                >
-                  <option value="local-synth">Local Procedural Synth ($0.00)</option>
-                  <option value="gemini-to-synth">Sprite-to-SFX Gemini JSON (~$0.001)</option>
-                  <option value="gemini-tts">Gemini 3.8 TTS Barks (~$0.005)</option>
-                  <option value="lyria-clip">Lyria 3 Clip (~$0.04)</option>
-                  <option value="lyria-full">Lyria 3.5 Full Track (~$0.08)</option>
-                </select>
-              </label>
-
-              {route === 'gemini-tts' ? (
-                <div className="space-y-2">
-                  <div className="grid grid-cols-2 gap-2">
-                    <label className="block space-y-1">
-                      <span className="text-[11px] text-slate-400">Voice</span>
-                      <select
-                        data-testid="audio-tts-voice"
-                        value={ttsVoice}
-                        onChange={(e) => setTtsVoice(e.target.value)}
-                        className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-slate-200"
-                      >
-                        {TTS_VOICES.map((v) => (
-                          <option key={v} value={v}>
-                            {v}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="block space-y-1">
-                      <span className="text-[11px] text-slate-400">TTS Model</span>
-                      <select
-                        data-testid="audio-tts-model"
-                        value={modelId}
-                        onChange={(e) => setModelId(e.target.value)}
-                        className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-slate-200"
-                      >
-                        <option value="gemini-3.8-flash-tts">gemini-3.8-flash-tts</option>
-                        <option value="gemini-3.8-flash-lite-tts">gemini-3.8-flash-lite-tts</option>
-                      </select>
-                    </label>
-                  </div>
-                  <label className="block space-y-1">
-                    <span className="text-[11px] text-slate-400">Style Direction</span>
-                    <input
-                      type="text"
-                      data-testid="audio-tts-style"
-                      value={ttsStyle}
-                      onChange={(e) => setTtsStyle(e.target.value)}
-                      className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-slate-200"
-                    />
-                  </label>
-                  <label className="block space-y-1">
-                    <span className="text-[11px] text-slate-400">Script (Vocal Tags)</span>
-                    <textarea
-                      rows={2}
-                      data-testid="audio-tts-script"
-                      value={ttsScript}
-                      onChange={(e) => setTtsScript(e.target.value)}
-                      className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-slate-200"
-                    />
-                  </label>
-                  <div className="flex flex-wrap gap-1">
-                    {VOCAL_TAG_CHIPS.map((tag) => (
-                      <button
-                        key={tag}
-                        type="button"
-                        onClick={() => setTtsScript((prev) => `${prev.trim()} ${tag}`.trim())}
-                        className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] text-slate-300 hover:bg-slate-800"
-                      >
-                        {tag}
-                      </button>
-                    ))}
-                  </div>
-                  {nonVocalTags.length > 0 && (
-                    <div
-                      data-testid="audio-vocal-tag-warning"
-                      className="flex items-start gap-1.5 rounded border border-amber-500/40 bg-amber-950/40 p-2 text-[10px] text-amber-200"
-                    >
-                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                      <span>
-                        Avoid non-vocal SFX tags ({nonVocalTags.join(', ')}) in Gemini TTS scripts.
-                      </span>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {(route === 'lyria-clip' || route === 'lyria-full') && (
-                    <div className="grid grid-cols-2 gap-2">
-                      <label className="block space-y-1">
-                        <span className="text-[11px] text-slate-400">BPM</span>
-                        <input
-                          type="number"
-                          min={60}
-                          max={200}
-                          value={bpm}
-                          onChange={(e) => setBpm(Number(e.target.value))}
-                          className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-slate-200"
-                        />
-                      </label>
-                      <label className="block space-y-1">
-                        <span className="text-[11px] text-slate-400">Mood</span>
-                        <input
-                          type="text"
-                          value={mood}
-                          onChange={(e) => setMood(e.target.value)}
-                          className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-slate-200"
-                        />
-                      </label>
-                    </div>
-                  )}
-
-                  <label className="block space-y-1">
-                    <span className="text-[11px] text-slate-400">Audio Prompt</span>
-                    <textarea
-                      rows={2}
-                      data-testid="audio-prompt-input"
-                      value={promptText}
-                      onChange={(e) => setPromptText(e.target.value)}
-                      className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-slate-200"
-                    />
-                  </label>
-
-                  <label className="flex items-center gap-2 text-[11px] text-slate-300">
-                    <input
-                      type="checkbox"
-                      data-testid="audio-attach-sprite-toggle"
-                      checked={attachSprite}
-                      onChange={(e) => setAttachSprite(e.target.checked)}
-                      className="accent-indigo-500"
-                    />
-                    Attach Active Sprite / Art Bible Refs
-                  </label>
-                </div>
-              )}
-
-              <button
-                type="button"
-                data-testid="audio-generate-btn"
-                disabled={isGeneratingRemote}
-                onClick={() => void handleGenerateAudio()}
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-md bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
-              >
-                <Sparkles className="h-3.5 w-3.5" />
-                {isGeneratingRemote
-                  ? 'Generating...'
-                  : route === 'local-synth'
-                    ? 'Render Local Synth ($0.00)'
-                    : `Generate with Google (${costEstimate.label})`}
-              </button>
-            </div>
-
-            {/* Manual 3-Layer Procedural Synth Controls */}
-            {(route === 'local-synth' || route === 'gemini-to-synth') && (
-              <div className="space-y-2.5 rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-slate-200">3-Layer Synth Patch</span>
-                  <button
-                    type="button"
-                    data-testid="audio-mutate-seed-btn"
-                    onClick={() =>
-                      setSynthParams((prev) => ({
-                        ...prev,
-                        seed: ((prev.seed + 137) * 3) >>> 0,
-                      }))
-                    }
-                    className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-[11px] text-slate-200 hover:bg-slate-800"
-                  >
-                    <Dices className="h-3 w-3" />
-                    Seed #{synthParams.seed}
-                  </button>
-                </div>
-
-                <label className="block space-y-1">
-                  <div className="flex justify-between text-[11px] text-slate-400">
-                    <span>Body Start Hz</span>
-                    <span data-testid="audio-body-start-hz" className="font-mono">
-                      {Math.round(synthParams.bodyStartHz)} Hz
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    data-testid="audio-body-start-slider"
-                    min={30}
-                    max={2000}
-                    value={Math.round(synthParams.bodyStartHz)}
-                    onChange={(e) =>
-                      setSynthParams((p) => ({ ...p, bodyStartHz: Number(e.target.value) }))
-                    }
-                    className="w-full accent-indigo-500"
-                  />
-                </label>
-
-                <label className="block space-y-1">
-                  <div className="flex justify-between text-[11px] text-slate-400">
-                    <span>Transient Attack Gain</span>
-                    <span className="font-mono">{synthParams.transientGain.toFixed(2)}</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    value={synthParams.transientGain}
-                    onChange={(e) =>
-                      setSynthParams((p) => ({ ...p, transientGain: Number(e.target.value) }))
-                    }
-                    className="w-full accent-indigo-500"
-                  />
-                </label>
-
-                <label className="block space-y-1">
-                  <div className="flex justify-between text-[11px] text-slate-400">
-                    <span>Noise Tail Gain</span>
-                    <span className="font-mono">{synthParams.noiseGain.toFixed(2)}</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    value={synthParams.noiseGain}
-                    onChange={(e) =>
-                      setSynthParams((p) => ({ ...p, noiseGain: Number(e.target.value) }))
-                    }
-                    className="w-full accent-indigo-500"
-                  />
-                </label>
-              </div>
-            )}
-          </>
-        )}
-      </aside>
-
-      {/* Center Pane: Waveform, Region Crop Handles, Transport & LUFS Meters */}
-      <section className="flex min-w-0 flex-col bg-slate-950">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/50 px-4 py-2.5 text-xs">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              data-testid="audio-play-btn"
-              onClick={() => void handlePlay()}
-              className="inline-flex items-center gap-1.5 rounded bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-500"
-            >
-              <Play className="h-3.5 w-3.5" />
-              Play
-            </button>
-            <button
-              type="button"
-              data-testid="audio-stop-btn"
-              onClick={handleStop}
-              className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-slate-200 hover:bg-slate-700"
-            >
-              <Square className="h-3.5 w-3.5" />
-              Stop
-            </button>
-            <label className="inline-flex items-center gap-1.5 rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-200">
-              <input
-                type="checkbox"
-                data-testid="audio-loop-toggle"
-                checked={loopPlay}
-                onChange={(e) => setLoopPlay(e.target.checked)}
-                className="accent-indigo-500"
-              />
-              <Repeat className="h-3.5 w-3.5" />
-              Loop
-            </label>
-            <button
-              type="button"
-              data-testid="audio-ab-toggle"
-              onClick={() => setAbMode((m) => (m === 'processed' ? 'raw' : 'processed'))}
-              className={`rounded border px-2.5 py-1.5 font-medium ${
-                abMode === 'raw'
-                  ? 'border-sky-500/40 bg-sky-500/20 text-sky-200'
-                  : 'border-indigo-500/40 bg-indigo-500/20 text-indigo-200'
-              }`}
-            >
-              A/B:{' '}
-              {abMode === 'raw'
-                ? sourceTab === 'mic-sketch'
-                  ? 'My Hum'
-                  : 'Raw Source'
-                : sourceTab === 'mic-sketch'
-                  ? 'Transformed Sound'
-                  : 'Processed DSP'}
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
-            <span
-              data-testid="audio-input-lufs"
-              className="rounded border border-slate-800 bg-slate-900 px-2 py-1 text-slate-400"
-            >
-              In:{' '}
-              {activeVariation && Number.isFinite(activeVariation.inputLufs)
-                ? `${activeVariation.inputLufs.toFixed(1)} LUFS`
-                : '-∞'}
-            </span>
-            <span
-              data-testid="audio-output-lufs"
-              className="rounded border border-indigo-500/40 bg-indigo-500/15 px-2 py-1 font-semibold text-indigo-200"
-            >
-              Out:{' '}
-              {activeVariation && Number.isFinite(activeVariation.outputLufs)
-                ? `${activeVariation.outputLufs.toFixed(1)} LUFS`
-                : '-∞'}
-            </span>
-            <span
-              data-testid="audio-peak-db"
-              className="rounded border border-slate-800 bg-slate-900 px-2 py-1 text-slate-300"
-            >
-              Peak:{' '}
-              {activeVariation && Number.isFinite(activeVariation.peakDb)
-                ? `${activeVariation.peakDb.toFixed(1)} dBFS`
-                : '-∞'}
-            </span>
-            <span
-              data-testid="audio-duration-badge"
-              className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-1 text-emerald-200"
-            >
-              {displayedDurationSec.toFixed(3)}s
-            </span>
-          </div>
-        </div>
-
-        <div className="flex flex-1 flex-col justify-center gap-4 p-6">
-          {sourceTab === 'mic-sketch' && (
-            <PitchRibbonCanvas
-              sketchPcm={sketchResult?.pcm ?? null}
-              contour={sketchResult?.contour ?? null}
-              melody={sketchResult?.melody ?? null}
-              sha256={sketchResult?.sha256 ?? null}
-            />
-          )}
-
-          <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/40 p-4">
-            <canvas
-              ref={waveformCanvasRef}
-              data-testid="audio-waveform-canvas"
-              width={680}
-              height={200}
-              className="h-[200px] w-full rounded-lg border border-slate-800 bg-slate-950"
-            />
-
-            {/* Region Crop Handles */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-xs">
-              <label className="space-y-1">
-                <div className="flex justify-between text-slate-400">
-                  <span>Region Crop Start (s)</span>
-                  <span className="font-mono">{postProcess.cropStartSec.toFixed(2)}s</span>
-                </div>
-                <input
-                  type="range"
-                  data-testid="audio-crop-start"
-                  min={0}
-                  max={maxCropSec}
-                  step={0.05}
-                  value={postProcess.cropStartSec}
-                  onChange={(e) =>
-                    setPostProcess((p) => ({
-                      ...p,
-                      cropStartSec: Number(e.target.value),
-                    }))
-                  }
-                  className="w-full accent-cyan-400"
-                />
-              </label>
-              <label className="space-y-1">
-                <div className="flex justify-between text-slate-400">
-                  <span>Region Crop End (0 = full)</span>
-                  <span className="font-mono">{postProcess.cropEndSec.toFixed(2)}s</span>
-                </div>
-                <input
-                  type="range"
-                  data-testid="audio-crop-end"
-                  min={0}
-                  max={maxCropSec}
-                  step={0.05}
-                  value={postProcess.cropEndSec}
-                  onChange={(e) =>
-                    setPostProcess((p) => ({
-                      ...p,
-                      cropEndSec: Number(e.target.value),
-                    }))
-                  }
-                  className="w-full accent-amber-400"
-                />
-              </label>
-            </div>
-          </div>
-
-          {workerResult && workerResult.variations.length > 1 && (
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="text-slate-400">Preview Variation:</span>
-              {workerResult.variations.map((v, idx) => (
-                <button
-                  key={v.filenameSuffix}
-                  type="button"
-                  data-testid={`audio-var-pill-${idx}`}
-                  onClick={() => setSelectedVarIdx(idx)}
-                  className={`rounded border px-2 py-1 font-mono text-[11px] ${
-                    selectedVarIdx === idx
-                      ? 'border-indigo-500 bg-indigo-600 font-semibold text-white'
-                      : 'border-slate-700 bg-slate-900 text-slate-300'
-                  }`}
-                >
-                  #{idx + 1}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {errorMessage && (
-            <div
-              data-testid="audio-error-banner"
-              className="rounded-lg border border-rose-500/40 bg-rose-950/60 px-3 py-2 text-xs text-rose-200"
-            >
-              {errorMessage}
-            </div>
-          )}
-          {statusNotice && !errorMessage && (
-            <div
-              data-testid="audio-status-banner"
-              className="rounded-lg border border-indigo-500/30 bg-indigo-950/30 px-3 py-2 text-xs text-indigo-200"
-            >
-              {statusNotice}
-            </div>
-          )}
-        </div>
-      </section>
-
-      {/* Right Pane: DSP Post-Process, Variations, Save & Export */}
-      <aside className="space-y-4 overflow-y-auto border-t border-slate-800 bg-slate-900/70 p-4 lg:border-t-0 lg:border-l">
-        <div className="space-y-3 rounded-lg border border-slate-800 bg-slate-950/60 p-3.5 text-xs">
-          <div className="font-semibold text-slate-200">PCM Post-Processor</div>
-
-          <label className="flex items-center justify-between text-slate-300">
-            <span>Auto-Trim Leading/Trailing Silence</span>
-            <input
-              type="checkbox"
-              data-testid="audio-trim-toggle"
-              checked={postProcess.trimSilence}
-              onChange={(e) => setPostProcess((p) => ({ ...p, trimSilence: e.target.checked }))}
-              className="accent-indigo-500"
-            />
-          </label>
-
-          <label className="flex items-center justify-between text-slate-300">
-            <span>LUFS Loudness Normalize (-1 dBFS)</span>
-            <input
-              type="checkbox"
-              data-testid="audio-lufs-toggle"
-              checked={postProcess.normalizeLufs}
-              onChange={(e) => setPostProcess((p) => ({ ...p, normalizeLufs: e.target.checked }))}
-              className="accent-indigo-500"
-            />
-          </label>
-
-          <label className="block space-y-1">
-            <span className="text-[11px] text-slate-400">Target Loudness (LUFS)</span>
-            <select
-              data-testid="audio-lufs-target"
-              value={postProcess.targetLufs}
-              onChange={(e) =>
-                setPostProcess((p) => ({ ...p, targetLufs: Number(e.target.value) }))
-              }
-              className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-200"
-            >
-              <option value={-12}>-12 LUFS (UI / Announcer)</option>
-              <option value={-14}>-14 LUFS (SFX / Impacts)</option>
-              <option value={-16}>-16 LUFS (BGM Loop / Steps)</option>
-              <option value={-20}>-20 LUFS (Biome Ambience)</option>
-            </select>
-          </label>
-
-          <label className="flex items-center justify-between text-slate-300">
-            <span>Seamless Loop Crossfade</span>
-            <input
-              type="checkbox"
-              data-testid="audio-seamless-loop-toggle"
-              checked={postProcess.seamlessLoop}
-              onChange={(e) => setPostProcess((p) => ({ ...p, seamlessLoop: e.target.checked }))}
-              className="accent-indigo-500"
-            />
-          </label>
-
-          {postProcess.seamlessLoop && (
-            <label className="block space-y-1">
-              <div className="flex justify-between text-[11px] text-slate-400">
-                <span>Crossfade Overlap</span>
-                <span className="font-mono">{postProcess.loopCrossfadeMs} ms</span>
-              </div>
-              <input
-                type="range"
-                data-testid="audio-crossfade-ms"
-                min={40}
-                max={600}
-                step={20}
-                value={postProcess.loopCrossfadeMs}
-                onChange={(e) =>
-                  setPostProcess((p) => ({ ...p, loopCrossfadeMs: Number(e.target.value) }))
-                }
-                className="w-full accent-emerald-500"
-              />
-            </label>
-          )}
-        </div>
-
-        {/* Variations & Clip Export */}
-        <div className="space-y-3 rounded-lg border border-slate-800 bg-slate-950/60 p-3.5 text-xs">
-          <div className="font-semibold text-slate-200">Anti-Repetition Variations</div>
-          <div className="grid grid-cols-3 gap-1.5">
-            {([1, 4, 6] as const).map((cnt) => (
-              <button
-                key={cnt}
-                type="button"
-                data-testid={`audio-var-${cnt}`}
-                onClick={() => {
-                  setVariationCount(cnt);
-                  setSelectedVarIdx(0);
-                }}
-                className={`rounded border py-1.5 font-mono text-[11px] font-semibold ${
-                  variationCount === cnt
-                    ? 'border-indigo-500 bg-indigo-600 text-white'
-                    : 'border-slate-700 bg-slate-900 text-slate-300'
-                }`}
-              >
-                {cnt}×
-              </button>
-            ))}
-          </div>
-
-          <label className="block space-y-1">
-            <span className="text-[11px] text-slate-400">Clip Name</span>
-            <input
-              type="text"
-              data-testid="audio-clip-name-input"
-              value={clipName}
-              onChange={(e) => setClipName(e.target.value)}
-              className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-slate-100"
-            />
-          </label>
-
-          <label className="block space-y-1">
-            <span className="text-[11px] text-slate-400">EventBus Signal Binding</span>
-            <select
-              data-testid="audio-signal-binding-select"
-              value={signalBinding}
-              onChange={(e) => setSignalBinding(e.target.value as SfxSignalBinding | '')}
-              className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1.5 font-mono text-[11px] text-slate-100"
-            >
-              <option value="">Unbound</option>
-              {SFX_SIGNAL_BINDING_VALUES.map((sig) => (
-                <option key={sig} value={sig}>
-                  {sig === 'unused' ? 'unused (explicit)' : `EventBus: ${sig}`}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <button
-            type="button"
-            data-testid="audio-save-btn"
-            disabled={!activeProject || !workerResult}
-            onClick={() => void handleSaveAsset()}
-            className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-emerald-500/40 bg-emerald-500/20 px-3 py-2 font-semibold text-emerald-100 hover:bg-emerald-500/30 disabled:opacity-40"
-          >
-            <Save className="h-3.5 w-3.5" />
-            Save to Project ({variationCount} WAV)
-          </button>
-
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              data-testid="audio-download-zip-btn"
-              disabled={!workerResult}
-              onClick={handleDownloadZip}
-              className="inline-flex items-center justify-center gap-1.5 rounded bg-indigo-600 px-2.5 py-2 font-semibold text-white hover:bg-indigo-500 disabled:opacity-40"
-            >
-              <FileArchive className="h-3.5 w-3.5" />
-              Audio ZIP
-            </button>
-            <button
-              type="button"
-              data-testid="audio-export-folder-btn"
-              disabled={!fsaSupported || !workerResult}
-              onClick={() => void handleExportLocalFolder()}
-              className="inline-flex items-center justify-center gap-1.5 rounded border border-slate-700 bg-slate-800 px-2.5 py-2 text-slate-200 hover:bg-slate-700 disabled:opacity-40"
-            >
-              <FolderOutput className="h-3.5 w-3.5" />
-              Folder
-            </button>
-          </div>
-        </div>
-
-        {/* Saved Project Audio Bank */}
-        <div className="space-y-2 rounded-lg border border-slate-800 bg-slate-950/60 p-3.5 text-xs">
-          <div className="flex items-center justify-between font-semibold text-slate-200">
-            <span>Saved Audio Bank ({audioAssets.length})</span>
-            <Download className="h-3.5 w-3.5 text-slate-400" />
-          </div>
-
-          {audioAssets.length === 0 ? (
-            <p className="text-[11px] text-slate-500">
-              No saved clips yet. Click Save to bind into Sandbox (4F) or 9-Slice (4D).
-            </p>
-          ) : (
-            <div data-testid="audio-saved-list" className="space-y-1.5">
-              {audioAssets.map((asset: AudioAsset) => (
-                <div
-                  key={asset.id}
-                  data-testid={`audio-saved-item-${asset.id}`}
-                  className="flex items-center justify-between gap-2 rounded border border-slate-800 bg-slate-900/70 px-2.5 py-1.5"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate font-medium text-slate-200">{asset.name}</div>
-                    <div className="font-mono text-[10px] text-slate-400">
-                      {asset.lufs.toFixed(1)} LUFS · {asset.durationSec.toFixed(2)}s ·{' '}
-                      {Math.max(1, asset.variationBlobIds.length)} var
-                    </div>
-                  </div>
-                  <select
-                    aria-label={`EventBus signal for ${asset.name}`}
-                    data-testid={`audio-saved-signal-${asset.id}`}
-                    value={asset.eventSignal ?? ''}
-                    onChange={(e) => {
-                      const nextVal = e.target.value as SfxSignalBinding | '';
-                      void updateAudioAssetSignal(asset.id, asset.projectId, nextVal || undefined);
-                    }}
-                    className="rounded border border-slate-700 bg-slate-950 px-1 py-0.5 font-mono text-[10px] text-slate-200"
-                  >
-                    <option value="">Unbound</option>
-                    {SFX_SIGNAL_BINDING_VALUES.map((sig) => (
-                      <option key={sig} value={sig}>
-                        {sig}
-                      </option>
-                    ))}
-                  </select>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void repository.getBlob(asset.wavBlobId).then((b) => {
-                          if (b && playerRef.current) {
-                            void playerRef.current.playWavBlob(b.bytes);
-                          }
-                        })
-                      }
-                      className="rounded border border-slate-700 bg-slate-800 p-1 text-emerald-300 hover:bg-slate-700"
-                      title="Play saved clip"
-                    >
-                      <Play className="h-3 w-3" />
-                    </button>
-                    <button
-                      type="button"
-                      data-testid={`audio-delete-${asset.id}`}
-                      onClick={() => void deleteAudioAssetRecord(asset.id, asset.projectId)}
-                      className="rounded border border-rose-500/30 bg-rose-500/10 p-1 text-rose-300 hover:bg-rose-500/20"
-                      title="Delete saved clip"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </aside>
+      <AudioExportAside
+        postProcess={postProcess}
+        variationCount={variationCount}
+        clipName={clipName}
+        signalBinding={signalBinding}
+        hasActiveProject={Boolean(activeProject)}
+        workerResult={workerResult}
+        fsaSupported={fsaSupported}
+        audioAssets={audioAssets}
+        onSetPostProcess={setPostProcess}
+        onSetVariationCount={setVariationCount}
+        onResetVarIdx={() => setSelectedVarIdx(0)}
+        onSetClipName={setClipName}
+        onSetSignalBinding={setSignalBinding}
+        onSaveAsset={handleSaveAsset}
+        onDownloadZip={handleDownloadZip}
+        onExportLocalFolder={handleExportLocalFolder}
+        onUpdateAudioAssetSignal={updateAudioAssetSignal}
+        onPlayWavBlob={(blob) => playerRef.current?.playWavBlob(blob) ?? Promise.resolve()}
+        onDeleteAudioAsset={deleteAudioAssetRecord}
+      />
     </div>
   );
 }

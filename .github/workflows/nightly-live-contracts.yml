@@ -1,0 +1,48 @@
+name: Nightly Live Provider Contracts
+
+on:
+  schedule:
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+    inputs:
+      require_live:
+        description: 'Fail if live provider credentials are absent instead of stub fallback'
+        required: false
+        default: 'false'
+        type: boolean
+
+jobs:
+  live-provider-contracts:
+    name: Provider Contract Suite (Gemini + ComfyUI)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Live / Stub Provider Contract Tests
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL_ID: ${{ secrets.GEMINI_MODEL_ID }}
+          COMFYUI_BASE_URL: ${{ secrets.COMFYUI_BASE_URL }}
+        run: |
+          EXTRA_FLAGS=""
+          if [ "${{ github.event.inputs.require_live }}" = "true" ]; then
+            EXTRA_FLAGS="--require-live"
+          fi
+          node scripts/run-ts-script.mjs scripts/run-live-provider-contracts.ts --out=live-provider-contract-report.json $EXTRA_FLAGS
+
+      - name: Upload Contract Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-provider-contract-report
+          path: live-provider-contract-report.json
