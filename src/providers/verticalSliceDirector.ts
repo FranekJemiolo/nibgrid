@@ -364,6 +364,7 @@ export function createSliceNodeExecutor(params: {
   readonly projectId: string;
   readonly tier: SliceExecutionTier;
   readonly providerConfig: ProviderConfig;
+  readonly providers?: readonly ProviderConfig[];
   readonly routingTable?: TaskRoutingTable;
   readonly availability?: Readonly<Record<string, boolean>>;
   readonly overrideProviderId?: string;
@@ -371,6 +372,7 @@ export function createSliceNodeExecutor(params: {
   const { database, projectId, tier, providerConfig } = params;
   const mockProvider = createDefaultMockProviderConfig();
   const repo = new NibgridRepository(database);
+  const allProviders = params.providers?.length ? params.providers : [providerConfig];
 
   const resolveForNode = (
     task:
@@ -383,11 +385,11 @@ export function createSliceNodeExecutor(params: {
     forceMock: boolean,
   ): ProviderConfig => {
     if (forceMock) return mockProvider;
-    if (!params.routingTable && !params.overrideProviderId) {
+    if (!params.routingTable && !params.overrideProviderId && !params.providers?.length) {
       return providerConfig;
     }
     return getProviderForTask(task, {
-      providers: [providerConfig],
+      providers: allProviders,
       routingTable: params.routingTable,
       availability: params.availability,
       overrideProviderId: params.overrideProviderId,

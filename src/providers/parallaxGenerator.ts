@@ -759,7 +759,7 @@ async function invokeBridgeBandImage(
         Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify(requestPayload),
-      signal: signal ?? AbortSignal.timeout(45_000),
+      signal: signal ?? AbortSignal.timeout(240_000),
     });
     if (!res.ok) {
       const responseText = await res.text().catch(() => '');

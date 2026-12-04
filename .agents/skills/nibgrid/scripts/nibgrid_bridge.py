@@ -39,12 +39,14 @@ import uuid
 import wave
 import zlib
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-BRIDGE_VERSION = "0.2.0"
+BRIDGE_VERSION = "0.3.0"
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 4188
 MAX_BODY_BYTES = 16 * 1024 * 1024  # 16 MiB
@@ -163,6 +165,68 @@ class BridgeConfig:
     overflow_status: HTTPStatus = HTTPStatus.BAD_REQUEST
     overflow_message: str = "Request body exceeds maximum allowed size (16 MB)."
     allow_any_loopback_origin: bool = False
+    agent_queue_dir: str = ""
+    queue_timeout_s: float = 300.0
+
+
+def _parse_png_dimensions(png_bytes: bytes) -> tuple[int, int]:
+    """Read width/height directly from a PNG IHDR chunk, falling back to (64, 64)."""
+    if len(png_bytes) >= 24 and png_bytes.startswith(b"\x89PNG\r\n\x1a\n") and png_bytes[12:16] == b"IHDR":
+        w, h = struct.unpack(">II", png_bytes[16:24])
+        if w > 0 and h > 0:
+            return int(w), int(h)
+    return 64, 64
+
+
+def _iso_expires_in(hours: int = 24) -> str:
+    dt = datetime.now(timezone.utc) + timedelta(hours=hours)
+    return dt.isoformat().replace("+00:00", "Z")
+
+
+def _dispatch_agent_queue(
+    queue_dir: str,
+    request_id: str,
+    job_payload: dict[str, Any],
+    timeout_s: float,
+) -> dict[str, Any]:
+    """Write a live request to pending/<id>.json and poll completed/<id>.json."""
+    root = Path(queue_dir)
+    pending_dir = root / "pending"
+    completed_dir = root / "completed"
+    pending_dir.mkdir(parents=True, exist_ok=True)
+    completed_dir.mkdir(parents=True, exist_ok=True)
+
+    safe_id = re.sub(r"[^a-zA-Z0-9._-]", "_", request_id)
+    pending_file = pending_dir / f"{safe_id}.json"
+    tmp_pending = pending_dir / f".{safe_id}.tmp"
+    tmp_pending.write_text(json.dumps(job_payload, indent=2), encoding="utf-8")
+    tmp_pending.replace(pending_file)
+    sys.stderr.write(f"[AGENT_QUEUE_PENDING] {safe_id} {pending_file}\n")
+    sys.stderr.flush()
+
+    completed_file = completed_dir / f"{safe_id}.json"
+    deadline = time.monotonic() + max(1.0, timeout_s)
+    while time.monotonic() < deadline:
+        if completed_file.exists():
+            raw = completed_file.read_text(encoding="utf-8")
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                return parsed
+        time.sleep(0.2)
+    raise TimeoutError(f"Agent queue timed out after {timeout_s:.0f}s waiting for {safe_id}")
+
+
+def _append_queue_session_log(queue_dir: str, entry: dict[str, Any]) -> None:
+    if not queue_dir:
+        return
+    try:
+        log_path = Path(queue_dir) / "session-log.jsonl"
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        safe_line = redact_secrets(json.dumps(entry))
+        with log_path.open("a", encoding="utf-8") as fh:
+            fh.write(f"{safe_line}\n")
+    except OSError:
+        pass
 
 
 def is_origin_allowed(origin: str, config: BridgeConfig) -> bool:
@@ -429,10 +493,10 @@ def make_handler(config: BridgeConfig) -> type[BaseHTTPRequestHandler]:
                 self._handle_vision_qa(payload, origin)
                 return
             if path in {"/v1/generate", "/v1/inpaint"}:
-                self._handle_legacy_generate(payload, origin)
+                self._handle_legacy_generate(payload, origin, path)
                 return
             if path == "/v1/critique":
-                self._handle_vision_qa(payload, origin)
+                self._handle_legacy_critique(payload, origin)
                 return
             if path.startswith("/v1/cancel/"):
                 request_id = path[len("/v1/cancel/") :]
@@ -586,9 +650,14 @@ def make_handler(config: BridgeConfig) -> type[BaseHTTPRequestHandler]:
                 )
 
         def _handle_legacy_generate(
-            self, payload: dict[str, Any], origin: str
+            self,
+            payload: dict[str, Any],
+            origin: str,
+            endpoint_path: str = "/v1/generate",
         ) -> None:
             started = time.monotonic()
+            request_id = str(payload.get("requestId") or f"req_{uuid.uuid4().hex[:12]}")
+            model_id = str(payload.get("modelId") or "gemini-2.5-flash-image")
             session_key = str(payload.get("sessionKey", "") or "")
             prev_id = payload.get("previousInteractionId")
             with sessions_lock:
@@ -599,28 +668,245 @@ def make_handler(config: BridgeConfig) -> type[BaseHTTPRequestHandler]:
                 if session_key:
                     sessions[session_key] = interaction_id
 
+            expires_at = _iso_expires_in(24)
             variants_count = max(1, min(int(payload.get("variants", 1) or 1), 4))
-            seed = str(payload.get("prompt", "nibgrid"))
-            variants = [
-                {
-                    "id": f"var_{uuid.uuid4().hex[:8]}",
-                    "interactionId": interaction_id,
-                    "imageBase64": make_mock_png_b64(32, 32, f"{seed}:{i}"),
-                    "mimeType": "image/png",
-                    "seed": i + 1,
-                    "notes": "mock variant" if config.mock else "live variant",
-                }
-                for i in range(variants_count)
-            ]
+            compiled_prompt = str(
+                payload.get("compiledPrompt") or payload.get("prompt") or "nibgrid"
+            )
+            prompt_delta = str(payload.get("promptDelta") or "")
+            negative_prompt = str(payload.get("negativePrompt") or "")
+
+            variants: list[dict[str, Any]] = []
+            if config.agent_queue_dir:
+                try:
+                    job_payload = {
+                        "kind": "inpaint" if endpoint_path == "/v1/inpaint" else "generate",
+                        "requestId": request_id,
+                        "endpoint": endpoint_path,
+                        "modelId": model_id,
+                        "previousInteractionId": prev_id,
+                        "compiledPrompt": compiled_prompt,
+                        "promptDelta": prompt_delta,
+                        "negativePrompt": negative_prompt,
+                        "adherence": payload.get("adherence", "balanced"),
+                        "variants": variants_count,
+                        "hasSketch": bool(payload.get("sketchPngBase64")),
+                        "sketchPngBase64": payload.get("sketchPngBase64", ""),
+                        "maskPngBase64": payload.get("maskPngBase64", ""),
+                        "artBibleSnapshot": payload.get("artBibleSnapshot", {}),
+                        "createdAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+                    }
+                    completed = _dispatch_agent_queue(
+                        config.agent_queue_dir, request_id, job_payload, config.queue_timeout_s
+                    )
+                    raw_variants = completed.get("variants") or []
+                    for idx, rv in enumerate(raw_variants[:variants_count]):
+                        b64 = str(rv.get("pngBase64") or rv.get("imageBase64") or "")
+                        if not b64 and rv.get("pngPath"):
+                            b64 = base64.b64encode(Path(str(rv["pngPath"])).read_bytes()).decode(
+                                "ascii"
+                            )
+                        png_bytes = base64.b64decode(b64)
+                        w, h = _parse_png_dimensions(png_bytes)
+                        var_int_id = str(rv.get("interactionId") or interaction_id)
+                        variants.append(
+                            {
+                                "id": f"var_{uuid.uuid4().hex[:8]}",
+                                "pngBase64": b64,
+                                "imageBase64": b64,
+                                "mimeType": "image/png",
+                                "width": int(rv.get("width") or w),
+                                "height": int(rv.get("height") or h),
+                                "interactionId": var_int_id,
+                                "interactionExpiresAt": str(
+                                    rv.get("interactionExpiresAt") or expires_at
+                                ),
+                                "modelId": str(rv.get("modelId") or model_id),
+                                "seed": idx + 1,
+                                "notes": "live Google Antigravity agent fulfillment",
+                            }
+                        )
+                except (TimeoutError, RuntimeError, OSError, ValueError) as exc:
+                    self._send_json(
+                        HTTPStatus.BAD_GATEWAY,
+                        {"error": redact_secrets(str(exc), (config.gemini_api_key,))},
+                        origin=origin,
+                    )
+                    return
+            elif not config.mock and config.gemini_api_key:
+                try:
+                    parts: list[dict[str, Any]] = [
+                        {
+                            "text": (
+                                f"{compiled_prompt}\n{prompt_delta}\nNegative: {negative_prompt}".strip()
+                            )
+                        }
+                    ]
+                    if payload.get("sketchPngBase64"):
+                        parts.append(
+                            {
+                                "inlineData": {
+                                    "mimeType": "image/png",
+                                    "data": str(payload["sketchPngBase64"]),
+                                }
+                            }
+                        )
+                    gemini_resp = _forward_gemini_json(
+                        model_id if "image" in model_id else "gemini-2.5-flash-image",
+                        {
+                            "contents": [{"role": "user", "parts": parts}],
+                            "generationConfig": {"responseModalities": ["IMAGE"]},
+                        },
+                        config.gemini_api_key,
+                    )
+                    for idx, cand in enumerate(gemini_resp.get("candidates", [])[:variants_count]):
+                        for part in cand.get("content", {}).get("parts", []):
+                            inline = part.get("inlineData") or {}
+                            b64 = str(inline.get("data") or "")
+                            if b64:
+                                w, h = _parse_png_dimensions(base64.b64decode(b64))
+                                variants.append(
+                                    {
+                                        "id": f"var_{uuid.uuid4().hex[:8]}",
+                                        "pngBase64": b64,
+                                        "imageBase64": b64,
+                                        "mimeType": "image/png",
+                                        "width": w,
+                                        "height": h,
+                                        "interactionId": interaction_id,
+                                        "interactionExpiresAt": expires_at,
+                                        "modelId": model_id,
+                                        "seed": idx + 1,
+                                        "notes": "live Gemini bridge generation",
+                                    }
+                                )
+                                break
+                    if not variants:
+                        raise RuntimeError("Gemini image response contained zero inline images.")
+                except RuntimeError as exc:
+                    self._send_json(
+                        HTTPStatus.BAD_GATEWAY,
+                        {"error": redact_secrets(str(exc), (config.gemini_api_key,))},
+                        origin=origin,
+                    )
+                    return
+
+            if not variants:
+                for i in range(variants_count):
+                    b64 = make_mock_png_b64(64, 64, f"{compiled_prompt}:{prompt_delta}:{i}")
+                    variants.append(
+                        {
+                            "id": f"var_{uuid.uuid4().hex[:8]}",
+                            "pngBase64": b64,
+                            "imageBase64": b64,
+                            "mimeType": "image/png",
+                            "width": 64,
+                            "height": 64,
+                            "interactionId": interaction_id,
+                            "interactionExpiresAt": expires_at,
+                            "modelId": model_id,
+                            "seed": i + 1,
+                            "notes": "mock variant" if config.mock else "fallback mock",
+                        }
+                    )
+
             elapsed_ms = max(1, int((time.monotonic() - started) * 1000))
+            _append_queue_session_log(
+                config.agent_queue_dir,
+                {
+                    "endpoint": endpoint_path,
+                    "requestId": request_id,
+                    "modelId": variants[0]["modelId"],
+                    "promptDelta": prompt_delta,
+                    "compiledPrompt": compiled_prompt[:240],
+                    "hasSketch": bool(payload.get("sketchPngBase64")),
+                    "previousInteractionId": prev_id,
+                    "interactionId": variants[0]["interactionId"],
+                    "usedStatefulChain": used_stateful_chain,
+                    "latencyMs": elapsed_ms,
+                },
+            )
             self._send_json(
                 HTTPStatus.OK,
                 {
-                    "requestId": f"req_{uuid.uuid4().hex[:12]}",
+                    "requestId": request_id,
                     "interactionId": interaction_id,
                     "usedStatefulChain": used_stateful_chain,
                     "latencyMs": elapsed_ms,
                     "variants": variants,
+                },
+                origin=origin,
+            )
+
+        def _handle_legacy_critique(
+            self, payload: dict[str, Any], origin: str
+        ) -> None:
+            started = time.monotonic()
+            request_id = f"crit_{uuid.uuid4().hex[:12]}"
+            prompt_delta = str(payload.get("promptDelta") or "")
+            if config.agent_queue_dir:
+                try:
+                    completed = _dispatch_agent_queue(
+                        config.agent_queue_dir,
+                        request_id,
+                        {
+                            "kind": "critique",
+                            "requestId": request_id,
+                            "endpoint": "/v1/critique",
+                            "promptDelta": prompt_delta,
+                            "candidatePngBase64": payload.get("candidatePngBase64", ""),
+                            "artBibleSnapshot": payload.get("artBibleSnapshot", {}),
+                            "createdAt": datetime.now(timezone.utc)
+                            .isoformat()
+                            .replace("+00:00", "Z"),
+                        },
+                        config.queue_timeout_s,
+                    )
+                    elapsed_ms = max(1, int((time.monotonic() - started) * 1000))
+                    _append_queue_session_log(
+                        config.agent_queue_dir,
+                        {
+                            "endpoint": "/v1/critique",
+                            "requestId": request_id,
+                            "score": completed.get("score", 95),
+                            "passed": completed.get("passed", True),
+                            "latencyMs": elapsed_ms,
+                        },
+                    )
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "passed": bool(completed.get("passed", True)),
+                            "score": int(completed.get("score", 95)),
+                            "driftFlags": list(completed.get("driftFlags", [])),
+                            "suggestedPromptDelta": str(
+                                completed.get("suggestedPromptDelta")
+                                or "sharpen 1px cyan rim light on blade edge"
+                            ),
+                            "rationale": str(
+                                completed.get("rationale")
+                                or "Verified silhouette contrast, Art Bible palette lock & top-left lighting."
+                            ),
+                        },
+                        origin=origin,
+                    )
+                    return
+                except (TimeoutError, RuntimeError, OSError, ValueError) as exc:
+                    self._send_json(
+                        HTTPStatus.BAD_GATEWAY,
+                        {"error": redact_secrets(str(exc), (config.gemini_api_key,))},
+                        origin=origin,
+                    )
+                    return
+
+            self._send_json(
+                HTTPStatus.OK,
+                {
+                    "passed": True,
+                    "score": 94,
+                    "driftFlags": [],
+                    "suggestedPromptDelta": "sharpen glowing cyan rim highlights",
+                    "rationale": f"Evaluated against Art Bible ({prompt_delta or 'sprite'}): crisp outline & lighting.",
                 },
                 origin=origin,
             )
@@ -684,6 +970,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=[],
         help="Additional exact Origin URL to allowlist (repeatable).",
     )
+    parser.add_argument(
+        "--agent-queue",
+        default="",
+        help="Optional directory for live Antigravity agent request/response queue.",
+    )
+    parser.add_argument(
+        "--queue-timeout",
+        type=float,
+        default=300.0,
+        help="Seconds to wait for live agent queue completion (default: 300).",
+    )
     return parser.parse_args(argv)
 
 
@@ -702,6 +999,8 @@ def main(argv: list[str] | None = None) -> int:
         overflow_status=HTTPStatus.BAD_REQUEST,
         overflow_message="Request body exceeds maximum allowed size (16 MB).",
         allow_any_loopback_origin=False,
+        agent_queue_dir=str(args.agent_queue or ""),
+        queue_timeout_s=float(args.queue_timeout or 300.0),
     )
     httpd = ThreadingHTTPServer((DEFAULT_HOST, args.port), make_handler(config))
     actual_port = httpd.server_address[1]

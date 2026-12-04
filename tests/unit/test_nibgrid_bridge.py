@@ -185,6 +185,89 @@ class NibgridBridgeSecurityTest(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_agent_queue_round_trip(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            q_config = nibgrid_bridge.BridgeConfig(
+                port=0,
+                token=self.token,
+                mock=False,
+                require_health_auth=True,
+                agent_queue_dir=tmpdir,
+                queue_timeout_s=10.0,
+                allow_any_loopback_origin=True,
+            )
+            httpd = nibgrid_bridge.ThreadingHTTPServer(
+                ("127.0.0.1", 0), nibgrid_bridge.make_handler(q_config)
+            )
+            port = httpd.server_address[1]
+            worker_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+            worker_thread.start()
+
+            def _fulfill_queue() -> None:
+                pending_dir = Path(tmpdir) / "pending"
+                completed_dir = Path(tmpdir) / "completed"
+                for _ in range(50):
+                    files = list(pending_dir.glob("*.json")) if pending_dir.exists() else []
+                    if files:
+                        req_data = json.loads(files[0].read_text(encoding="utf-8"))
+                        req_id = req_data["requestId"]
+                        png_b64 = nibgrid_bridge.make_mock_png_b64(48, 48, req_id)
+                        completed_dir.mkdir(parents=True, exist_ok=True)
+                        (completed_dir / f"{req_id}.json").write_text(
+                            json.dumps(
+                                {
+                                    "variants": [
+                                        {
+                                            "pngBase64": png_b64,
+                                            "width": 48,
+                                            "height": 48,
+                                            "modelId": "google-antigravity-image-v2",
+                                        }
+                                    ]
+                                }
+                            ),
+                            encoding="utf-8",
+                        )
+                        return
+                    threading.Event().wait(0.05)
+
+            responder = threading.Thread(target=_fulfill_queue, daemon=True)
+            responder.start()
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            try:
+                body = json.dumps(
+                    {
+                        "requestId": "req_queue_live_1",
+                        "compiledPrompt": "cyber cat with cyan lightsaber",
+                        "promptDelta": "hero pose",
+                        "variants": 1,
+                    }
+                ).encode("utf-8")
+                conn.request(
+                    "POST",
+                    "/v1/generate",
+                    body=body,
+                    headers={
+                        "Origin": "http://127.0.0.1:4178",
+                        "Authorization": f"Bearer {self.token}",
+                        "Content-Type": "application/json",
+                    },
+                )
+                resp = conn.getresponse()
+                data = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(resp.status, 200)
+                self.assertEqual(data["variants"][0]["width"], 48)
+                self.assertEqual(data["variants"][0]["height"], 48)
+                self.assertTrue(len(data["variants"][0]["pngBase64"]) > 20)
+            finally:
+                conn.close()
+                httpd.shutdown()
+                httpd.server_close()
+                worker_thread.join(timeout=2)
+                responder.join(timeout=2)
+
 
 if __name__ == "__main__":
     unittest.main()

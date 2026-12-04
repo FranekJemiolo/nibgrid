@@ -264,7 +264,7 @@ export class AntigravityBridgeProvider implements ProviderAdapter {
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify(payload),
-        signal: signal ?? AbortSignal.timeout(45_000),
+        signal: signal ?? AbortSignal.timeout(240_000),
       });
 
       if (!response.ok) {
@@ -364,7 +364,7 @@ export class AntigravityBridgeProvider implements ProviderAdapter {
             negativePrompt: artBible.negativePrompt,
           },
         }),
-        signal: signal ?? AbortSignal.timeout(20_000),
+        signal: signal ?? AbortSignal.timeout(120_000),
       });
       if (!res.ok) {
         const txt = await res.text().catch(() => '');

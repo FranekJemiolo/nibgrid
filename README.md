@@ -48,30 +48,30 @@
 
 ## Interactive Demo Video
 
-Watch **Google Antigravity × Nibgrid** generate a 16-bit cyberpunk sci-fi platformer (**red tabby cat warrior with a glowing cyan lightsaber fighting bad lunar robots on a space moon base**) end-to-end inside Nibgrid Studio, or click the preview to open the **[Interactive Chaptered Video Player](https://franekjemiolo.github.io/nibgrid/demo/)**:
+Watch **Google Antigravity × Nibgrid** draw a rough cat-and-lightsaber sketch live, normalize it in the Web Worker, and **invoke Google Antigravity models on demand** over the live loopback bridge (`nibgrid_bridge.py v0.3.0` on `127.0.0.1:4188` — no pre-baked outputs) to build a 16-bit cyberpunk sci-fi platformer (**red tabby cat warrior with a glowing cyan lightsaber fighting bad lunar robots on a space moon base**), or click the preview to open the **[Interactive Chaptered Video Player](https://franekjemiolo.github.io/nibgrid/demo/)**:
 
-[![Google Antigravity × Nibgrid Cyberpunk Lightsaber Cat Walkthrough](docs/media/nibgrid-demo.gif)](https://franekjemiolo.github.io/nibgrid/demo/)
+[![Google Antigravity × Nibgrid Live Predrawing & Model Invocation Walkthrough](docs/media/nibgrid-demo.gif)](https://franekjemiolo.github.io/nibgrid/demo/)
 
-> **[▶ Open Interactive Chaptered Player](https://franekjemiolo.github.io/nibgrid/demo/)** · **[Download HD MP4 (6.1 MB)](public/demo/nibgrid-demo.mp4)** · **[Download HD WebM (7.3 MB)](public/demo/nibgrid-demo.webm)** · **[Try Live Studio →](https://franekjemiolo.github.io/nibgrid/)**
+> **[▶ Open Interactive Chaptered Player](https://franekjemiolo.github.io/nibgrid/demo/)** · **[Download HD MP4 (14.8 MiB)](public/demo/nibgrid-demo.mp4)** · **[Download HD WebM (23.0 MiB)](public/demo/nibgrid-demo.webm)** · **[Inspect Live Bridge Wire Log (14 calls JSON)](public/demo/live-bridge-log.json)** · **[Try Live Studio →](https://franekjemiolo.github.io/nibgrid/)**
 
-### Assets Generated with Google Antigravity in the Demo
+### Assets Generated Live During Recording via `nibgrid_bridge.py` (`v0.3.0`)
 
-| Crimson Cyber Cat (Hero) | Cyan Lightsaber Slash (Fork) | Rogue Lunar Droid (Enemy) | Cyberpunk Space Moon Base |
-| :---: | :---: | :---: | :---: |
-| ![Cat Lightsaber Hero](public/demo/antigravity-assets/cat-lightsaber-hero.png) | ![Cat Lightsaber Slash](public/demo/antigravity-assets/cat-lightsaber-slash.png) | ![Bad Lunar Robot](public/demo/antigravity-assets/bad-lunar-robot.png) | ![Cyberpunk Moon Base](public/demo/antigravity-assets/lunar-moonbase-bg.png) |
+| Crimson Cyber Cat (from Sketch) | Cyan Lightsaber Slash (Stateful Fork) | Rogue Lunar Droid (Enemy) | Cyberpunk Space Moon Base | Overseer Mech-9 (Boss) |
+| :---: | :---: | :---: | :---: | :---: |
+| ![Cat Lightsaber Hero](public/demo/antigravity-assets/cat-lightsaber-hero.png) | ![Cat Lightsaber Slash](public/demo/antigravity-assets/cat-lightsaber-slash.png) | ![Bad Lunar Robot](public/demo/antigravity-assets/bad-lunar-robot.png) | ![Cyberpunk Moon Base](public/demo/antigravity-assets/lunar-moonbase-bg.png) | ![Overseer Mech-9](public/demo/antigravity-assets/overseer-mech-boss.png) |
 
 | Chapter | Timecode | Workflow Highlighted |
 | :---: | :---: | :--- |
-| **01** | `0:00 – 0:04` | **Connect Google Antigravity Bridge** — Configure stateful Google Antigravity Loopback Bridge (`127.0.0.1:4188`) in Provider Vault |
-| **02** | `0:04 – 0:07` | **Antigravity Style Anchor: Lightsaber Cat** — Prompt red cat with glowing cyan lightsaber vs. bad robots on a cyberpunk moon base |
-| **03** | `0:07 – 0:09` | **Build Cyberpunk Moon Base Cast & World** — Antigravity synthesizes `crimson_cyber_cat`, `rogue_lunar_droid`, `overseer_moon_mech` & Moon Base |
-| **04** | `0:09 – 0:13` | **Stateful Antigravity Fork & Critique** — Fork `previousInteractionId` into a glowing cyan lightsaber slash + `96/100` vision critique |
-| **05** | `0:13 – 0:17` | **Live 2D Neon Lighting Baker** — Real-time `PointLight2D` tangent-normal relighting on the Antigravity lightsaber cat sprite |
-| **06** | `0:17 – 0:22` | **Entities & Live Lightsaber Playtest** — Inspect `Crimson Cyber Cat`, `Rogue Lunar Droid` & `Overseer Mech-9` and slash live in browser |
-| **07** | `0:22 – 0:27` | **10-Task `ModelRouter` & Agentic Composer** — Inspect Google Antigravity ACP routing, latency/cost ledger & `Cmd+L` Studio tools |
-| **08** | `0:27 – 0:31` | **Ship `Cyber Cat: Moon Base` to Godot 4** — `100%` Release Readiness, Feel presets, Playtest Audit & turnkey `F5` Godot `4.3+` export |
+| **01** | `0:00 – 0:05` | **Pair Live Antigravity Bridge & `ModelRouter`** — Start real `nibgrid_bridge.py` (`127.0.0.1:4188`), verify health check & 10-task ACP routing |
+| **02** | `0:05 – 0:07` | **Create Project & Lock Cyberpunk Art Bible** — Configure side-scroller projection, top-left lighting & neon cyberpunk style rules |
+| **03** | `0:07 – 0:13` | **Predraw Rough Cat + Lightsaber & Extract Lines** — Hand-draw rough strokes on `sketch-canvas` and run Web Worker line normalization |
+| **04** | `0:13 – 0:26` | **Live `POST /v1/generate` From Sketch & Stateful Fork** — Render `cat-lightsaber-hero.png` from `sketchPngBase64`, critique (`96/100`), & chain `previousInteractionId` into `cat-lightsaber-slash.png` (`97/100`) |
+| **05** | `0:26 – 1:05` | **Director Studio: Moon Base & Bad Robots Live** — Lock Style Anchor & execute Full GenAI DAG invoking Antigravity live for `lunar-moonbase-bg.png`, `bad-lunar-robot.png`, `overseer-mech-boss.png`, & animation pose strips |
+| **06** | `1:05 – 1:09` | **Live 2D Neon Point Lighting Baker** — Real-time `PointLight2D` tangent-normal specular relighting across the live-generated sprite |
+| **07** | `1:09 – 1:13` | **Entities & Live Lightsaber Combat Playtest** — Inspect assembled `Crimson Cyber Cat`, `Rogue Lunar Droid`, & `Overseer Moon Mech` -> slash live in browser |
+| **08** | `1:13 – 1:17` | **Ship `Cyber Cat: Moon Base` to Godot 4** — Verified `0` broken `res://` refs, Game-Feel presets, Storefront Kit `.zip` & turnkey `F5` Godot `4.3+` export |
 
-_Regenerate the live Antigravity walkthrough, HD MP4/WebM, animated GIF, and `chapters.json` locally (`VITE_BASE_PATH=/nibgrid/ npm run build && node scripts/capture-demo-video.mjs`)._
+_The live capture ran for `494.58s` end-to-end across `14` real model/critique invocations (compressed to `77.33s` via idle wait-span time-lapse while keeping drawing and live HTTP wire-HUD telemetry intact). Reproduce with real models via `VITE_BASE_PATH=/nibgrid/ npm run build && LIVE_AGENT_QUEUE_DIR=/tmp/nibgrid-queue node scripts/capture-demo-video.mjs` (or `--agent-queue` / `GEMINI_API_KEY`)._
 
 ---
 

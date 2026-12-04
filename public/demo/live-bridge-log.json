@@ -1,0 +1,166 @@
+{
+  "bridgeScript": ".agents/skills/nibgrid/scripts/nibgrid_bridge.py",
+  "bridgeVersion": "0.3.0",
+  "mode": "live-agent-queue",
+  "totalInvocations": 14,
+  "invocations": [
+    {
+      "endpoint": "/v1/generate",
+      "requestId": "d9442f4b-3ee3-4969-927e-80ca53a5d2ef",
+      "modelId": "google-antigravity-image-v2",
+      "promptDelta": "red tabby cat cyber warrior in dark cyber-armor wielding glowing neon cyan lightsaber",
+      "compiledPrompt": "crisp pixel-art 2D game sprite, sharp pixel clusters, clean 1px silhouette outline; three-quarter RPG 2D orthographic projection; directional top-left key lighting with clean lower-right cast shading; target resolution 128x128; follow the i",
+      "hasSketch": true,
+      "previousInteractionId": null,
+      "interactionId": "int_aed1488d6a50",
+      "usedStatefulChain": false,
+      "latencyMs": 91065
+    },
+    {
+      "endpoint": "/v1/critique",
+      "requestId": "crit_b51db231fc7d",
+      "score": 96,
+      "passed": true,
+      "latencyMs": 39838
+    },
+    {
+      "endpoint": "/v1/generate",
+      "requestId": "c33d29c2-7da7-43ad-b487-94d9eb198917",
+      "modelId": "google-antigravity-image-v2",
+      "promptDelta": "dynamic forward glowing cyan lightsaber energy slash lunge with sparks",
+      "compiledPrompt": "crisp pixel-art 2D game sprite, sharp pixel clusters, clean 1px silhouette outline; three-quarter RPG 2D orthographic projection; directional top-left key lighting with clean lower-right cast shading; target resolution 128x128; follow the i",
+      "hasSketch": false,
+      "previousInteractionId": "int_aed1488d6a50",
+      "interactionId": "int_3e7049b44fd4",
+      "usedStatefulChain": true,
+      "latencyMs": 66080
+    },
+    {
+      "endpoint": "/v1/critique",
+      "requestId": "crit_1e8c2f2a8cc0",
+      "score": 97,
+      "passed": true,
+      "latencyMs": 120374
+    },
+    {
+      "endpoint": "/v1/generate",
+      "requestId": "50f19934-090a-49a3-9759-cb294f6d7cba",
+      "modelId": "google-antigravity-image-v2",
+      "promptDelta": "Red tabby cat cyber warrior wielding glowing neon cyan plasma lightsaber",
+      "compiledPrompt": "16-bit cyberpunk sci-fi platformer: red cat with glowing cyan lightsaber fighting bad robots on a space moon base, crisp 16-bit cyberpunk pixel art, Red tabby cat cyber warrior wielding glowing neon cyan plasma lightsaber",
+      "hasSketch": true,
+      "previousInteractionId": null,
+      "interactionId": "int_212028369590",
+      "usedStatefulChain": false,
+      "latencyMs": 13508
+    },
+    {
+      "endpoint": "/v1/generate",
+      "requestId": "77b2d13c-6214-42ff-8a77-1341acbec980",
+      "modelId": "google-antigravity-image-v2",
+      "promptDelta": "Red tabby cat cyber warrior wielding glowing neon cyan plasma lightsaber, 16-bit cyberpunk sci-fi platformer: red cat with glowing cyan lightsaber fighting bad robots on a space moon base, crisp 16-bit cyberpunk pixel art",
+      "compiledPrompt": "Red tabby cat cyber warrior wielding glowing neon cyan plasma lightsaber, 16-bit cyberpunk sci-fi platformer: red cat with glowing cyan lightsaber fighting bad robots on a space moon base, crisp 16-bit cyberpunk pixel art. Style: 16-bit cyb",
+      "hasSketch": true,
+      "previousInteractionId": null,
+      "interactionId": "int_c957561bfb92",
+      "usedStatefulChain": false,
+      "latencyMs": 11652
+    },
+    {
+      "endpoint": "/v1/generate",
+      "requestId": "e95b2f4d-6002-4fe8-9c6d-99391228bb5f",
+      "modelId": "google-antigravity-image-v2",
+      "promptDelta": "run pose sprite strip (6 frames)",
+      "compiledPrompt": "Generate a clean horizontal 1x6 sprite sheet animation strip (\"run\") matching the exact character design, outfit, silhouette proportions, palette, and shading of Image 1 (Character Reference).\nPose each cell 0..5 left-to-right to match the ",
+      "hasSketch": true,
+      "previousInteractionId": null,
+      "interactionId": "int_7b2daddb5ccd",
+      "usedStatefulChain": false,
+      "latencyMs": 22860
+    },
+    {
+      "endpoint": "/v1/generate",
+      "requestId": "ce2f7991-1f0d-47f2-a9e5-5a182d0d1898",
+      "modelId": "google-antigravity-image-v2",
+      "promptDelta": "Distant horizon silhouette peaks for Cyberpunk space moon base neon starbase towers, lunar craters, starry cosmos and rising Earth",
+      "compiledPrompt": "PARALLAX DEPTH BAND GENERATION (pixel-art): \"Distant Megatowers\" [role=far-mountains].\nRender ONLY this single silhouette plane: Distant horizon silhouette peaks for Cyberpunk space moon base neon starbase towers, lunar craters, starry cosm",
+      "hasSketch": false,
+      "previousInteractionId": null,
+      "interactionId": "int_11cae7a04fa0",
+      "usedStatefulChain": false,
+      "latencyMs": 42320
+    },
+    {
+      "endpoint": "/v1/generate",
+      "requestId": "9f92c387-e55c-4082-a595-6298ef0707ab",
+      "modelId": "google-antigravity-image-v2",
+      "promptDelta": "Midground repeating structures/foliage for Cyberpunk space moon base neon starbase towers, lunar craters, starry cosmos and rising Earth",
+      "compiledPrompt": "PARALLAX DEPTH BAND GENERATION (pixel-art): \"Midground Skybridges\" [role=midground].\nRender ONLY this single silhouette plane: Midground repeating structures/foliage for Cyberpunk space moon base neon starbase towers, lunar craters, starry ",
+      "hasSketch": false,
+      "previousInteractionId": null,
+      "interactionId": "int_12342405d8d8",
+      "usedStatefulChain": false,
+      "latencyMs": 9124
+    },
+    {
+      "endpoint": "/v1/generate",
+      "requestId": "811c8441-2378-4b28-9a1d-3ad4b6fcc455",
+      "modelId": "google-antigravity-image-v2",
+      "promptDelta": "Bad rogue cyberpunk lunar security robot with crimson visor and plasma blaster, 16-bit cyberpunk sci-fi platformer: red cat with glowing cyan lightsaber fighting bad robots on a space moon base, crisp 16-bit cyberpunk pixel art",
+      "compiledPrompt": "Bad rogue cyberpunk lunar security robot with crimson visor and plasma blaster, 16-bit cyberpunk sci-fi platformer: red cat with glowing cyan lightsaber fighting bad robots on a space moon base, crisp 16-bit cyberpunk pixel art. Style: 16-b",
+      "hasSketch": true,
+      "previousInteractionId": null,
+      "interactionId": "int_25d517efe988",
+      "usedStatefulChain": false,
+      "latencyMs": 41202
+    },
+    {
+      "endpoint": "/v1/generate",
+      "requestId": "f2290e25-6369-4590-bf5e-fd90991920a3",
+      "modelId": "google-antigravity-image-v2",
+      "promptDelta": "Low dark framing foreground tufts for Cyberpunk space moon base neon starbase towers, lunar craters, starry cosmos and rising Earth",
+      "compiledPrompt": "PARALLAX DEPTH BAND GENERATION (pixel-art): \"Foreground Rooftop Ducts\" [role=foreground-silhouette].\nRender ONLY this single silhouette plane: Low dark framing foreground tufts for Cyberpunk space moon base neon starbase towers, lunar crate",
+      "hasSketch": false,
+      "previousInteractionId": null,
+      "interactionId": "int_a769cfc88842",
+      "usedStatefulChain": false,
+      "latencyMs": 34718
+    },
+    {
+      "endpoint": "/v1/generate",
+      "requestId": "78de37f9-1318-44a1-b372-f5b975cf66d7",
+      "modelId": "google-antigravity-image-v2",
+      "promptDelta": "idle pose sprite strip (4 frames)",
+      "compiledPrompt": "Generate a clean horizontal 1x4 sprite sheet animation strip (\"idle\") matching the exact character design, outfit, silhouette proportions, palette, and shading of Image 1 (Character Reference).\nPose each cell 0..3 left-to-right to match the",
+      "hasSketch": true,
+      "previousInteractionId": null,
+      "interactionId": "int_5b41fa9cee32",
+      "usedStatefulChain": false,
+      "latencyMs": 24699
+    },
+    {
+      "endpoint": "/v1/generate",
+      "requestId": "79ce71a9-3dee-4a79-a50d-1d8984f33df0",
+      "modelId": "google-antigravity-image-v2",
+      "promptDelta": "Giant Overseer Mech-9 lunar boss robot with twin neon plasma cannons, 16-bit cyberpunk sci-fi platformer: red cat with glowing cyan lightsaber fighting bad robots on a space moon base, crisp 16-bit cyberpunk pixel art",
+      "compiledPrompt": "Giant Overseer Mech-9 lunar boss robot with twin neon plasma cannons, 16-bit cyberpunk sci-fi platformer: red cat with glowing cyan lightsaber fighting bad robots on a space moon base, crisp 16-bit cyberpunk pixel art. Style: 16-bit cyberpu",
+      "hasSketch": true,
+      "previousInteractionId": null,
+      "interactionId": "int_6b45602e1571",
+      "usedStatefulChain": false,
+      "latencyMs": 25754
+    },
+    {
+      "endpoint": "/v1/generate",
+      "requestId": "a848a173-efc7-4009-b43e-bbb1fa22156c",
+      "modelId": "google-antigravity-image-v2",
+      "promptDelta": "slash pose sprite strip (5 frames)",
+      "compiledPrompt": "Generate a clean horizontal 1x5 sprite sheet animation strip (\"slash\") matching the exact character design, outfit, silhouette proportions, palette, and shading of Image 1 (Character Reference).\nPose each cell 0..4 left-to-right to match th",
+      "hasSketch": true,
+      "previousInteractionId": null,
+      "interactionId": "int_e525a084deaf",
+      "usedStatefulChain": false,
+      "latencyMs": 18132
+    }
+  ]
+}
