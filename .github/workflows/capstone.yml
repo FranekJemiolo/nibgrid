@@ -1,0 +1,98 @@
+name: Capstone Acceptance
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  capstone-e2e:
+    name: Capstone Playwright E2E ($0.00 Local Ollama + ComfyUI -> 100% Readiness)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium Playwright binary
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Capstone Acceptance E2E (Chromium)
+        run: npx playwright test tests/e2e/capstone-acceptance-e2e.spec.ts --project=chromium
+
+  capstone-godot-headless:
+    name: Capstone Godot 4.3 Headless & 4-Platform Export Verification
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Export Capstone Turnkey Godot 4 Project (with Custom Ability)
+        run: npm run export:demo-godot -- /tmp/capstone-godot --with-grappling-hook
+
+      - name: Cache Godot 4.3-stable headless Linux binary
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: /tmp/godot-bin
+          key: godot-4.3-stable-linux-x86_64
+
+      - name: Download Godot 4.3-stable headless binary
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /tmp/godot-bin
+          curl -sSL -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot-bin
+          chmod +x /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64
+
+      - name: Run Godot 4 Headless Import, Check-Only & Playtest Bot
+        run: |
+          /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64 --headless --path /tmp/capstone-godot --import --quit
+          /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64 --headless --path /tmp/capstone-godot --quit --check-only
+          /tmp/godot-bin/Godot_v4.3-stable_linux.x86_64 --headless --path /tmp/capstone-godot --script res://addons/nibgrid_autotest/run_bot.gd
+          node -e "const fs = require('fs'); const r = JSON.parse(fs.readFileSync('/tmp/capstone-godot/playtest_report.json', 'utf8')); console.log(JSON.stringify(r, null, 2)); if (!r.ok || r.rooms_completed !== r.rooms_total || !r.playerAnimationsVerified || r.playerAnimationCount < 7 || !r.componentSelfTests || r.componentSelfTests.passed !== 12 || !r.customAbilitySelfTests || r.customAbilitySelfTests.passed < 1 || r.jumpApexDeltaPx > 2.0) process.exit(1);"
+
+      - name: Cache itch.io butler CLI
+        id: butler-cache
+        uses: actions/cache@v4
+        with:
+          path: /tmp/butler-bin
+          key: itch-butler-linux-amd64-v1
+
+      - name: Install itch.io butler CLI
+        if: steps.butler-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /tmp/butler-bin
+          curl -sSL -o /tmp/butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q /tmp/butler.zip -d /tmp/butler-bin
+          chmod +x /tmp/butler-bin/butler
+
+      - name: Verify 4-Platform Export Presets & itch.io Butler Dry-Run
+        run: |
+          node -e "const fs = require('fs'); const cfg = fs.readFileSync('/tmp/capstone-godot/export_presets.cfg', 'utf8'); for (const p of ['Web', 'Windows Desktop', 'macOS', 'Linux/X11']) { if (!cfg.includes('name=\"' + p + '\"')) { console.error('Missing preset:', p); process.exit(1); } }"
+          node scripts/run-ts-script.mjs scripts/verify-butler-dry-run.ts \
+            /tmp/butler-bin/butler \
+            /tmp/capstone-godot \
+            acme/frog-knight \
+            html5

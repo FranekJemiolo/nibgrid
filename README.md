@@ -669,6 +669,7 @@ VITE_BASE_PATH=/nibgrid/ npm run build
 | Workflow | Purpose |
 | :--- | :--- |
 | `.github/workflows/ci.yml` | Runs `verify` (lint with `max-lines: 1000`, typecheck, format check, parity gate, `120` unit test files, Python bridge tests, `100` Chromium Playwright E2E tests, GitHub Pages build) AND Godot `4.3-stable` headless smoke, 7-template matrix, web export, and 4-platform release pipeline checks. |
+| `.github/workflows/capstone.yml` | Runs `capstone-e2e` (`tests/e2e/capstone-acceptance-e2e.spec.ts`: `$0.00` local Ollama + ComfyUI Frog Knight vs Crab King flow through Live Link `< 1s`, Feel `< 2s`, Web Preview `< 10s`, Storefront Kit, and `100%` Readiness) plus `capstone-godot-headless` (`Godot 4.3` `--import`, `--check-only`, `run_bot.gd`, 4-platform presets, and `butler push --dry-run`). |
 | `.github/workflows/nightly-live-contracts.yml` | Runs daily live/stub provider contract verification (`scripts/run-live-provider-contracts.ts`) for `GeminiProvider` (`x-goog-api-key`, 0 `?key=`) and `ComfyUiProvider` (`/system_stats`) with `redactSecrets()`. |
 | `.github/workflows/ci-parity.yml` | Verifies SemVer lockstep, telemetry disabled flags, desktop dry-run staging, `.vsix` verification, and PWA + E2E parity gates. |
 | `.github/workflows/deploy.yml` | Builds and deploys the static PWA (`VITE_BASE_PATH=/nibgrid/`) to GitHub Pages. |

@@ -1343,6 +1343,27 @@
 - `npm run test:e2e`: passed (`100/100` Chromium Playwright tests passed, including `tests/e2e/m89-style-health-presets-e2e.spec.ts` with 0 console/page errors).
 - `VITE_BASE_PATH=/nibgrid/ npm run build` & `npm run build:ext`: passed (`commandCount: 5, customEditorCount: 3, mcpToolCount: 14`).
 - `npm run export:demo-godot -- /tmp/nibgrid-m89-verify`: passed (`208` files, `checkedReferences: 153`, `brokenReferences: 0`).
+---
+
+## Final Capstone Acceptance Test & CI Gate (2026-12-04): Full End-to-End Pipeline ($0.00 Local Ollama + ComfyUI -> 100% Readiness)
+
+### End-to-End Walkthrough Verified in Chromium & Headless Godot 4.3 CI
+
+1. **Local Task Routing & `$0.00` Ledger Verification (`Provider Vault` + `Models`):** Configured `Ollama (Local)` (`127.0.0.1:11434/v1/*`) and `ComfyUI Local` (`127.0.0.1:8188/*`) in IndexedDB Provider Vault, routed `game-design-architect`, `mechanics-coder`, and `planning-composer` to Ollama and `sprite-inpaint` to ComfyUI, and confirmed the Cost & Latency Ledger remained at `$0.00`.
+2. **Director Studio Pitch, GDD Synthesis & DAG Build:** Entered `"A frog knight fighting a giant crab king in a flooded castle"` at `full-genai` tier, synthesized the structured `GameDesignSpec` featuring the `Crab King` encounter and `Tongue Grapple` (`mechanics-coder` GDScript ability with `run_self_test()`), approved the Visual Anchor Gate, and executed the Director DAG to completion with `0 broken res:// refs`.
+3. **100% Asset Needs Coverage & 7-Clip Animation Generation:** Executed `Generate missing` in the M76 Asset Needs Manifest (`100%` coverage, `0 placeholder_* refs · 0 broken res:// refs`), locked the Hero Sheet turnaround (`front/side/back`), and generated all 7 gameplay clips (`idle(4f)`, `run(6f)`, `jump(4f)`, `fall(3f)`, `attack(5f)`, `hurt(3f)`, `death(4f)`) across 29 ComfyUI ControlNet requests.
+4. **Ship to Godot — Live Link `< 1s`, Feel Preset `< 2s`, Web Preview `< 10s`, Storefront Kit & 100% Readiness:** Connected Live Godot Link WebSocket (`ws://127.0.0.1:41789`), pushed complete GameKit files in `< 1s`, switched Feel Preset to `Heavy (40.0 px)` and updated `@export var gravity_up` into `PlayerController.gd` in `< 2s`, booted the single-threaded Web Play preview iframe without COEP (`crossOriginIsolated === false`, responsive to `ArrowRight`), generated the Storefront Kit ZIP + `workflow_dispatch` release call with Vault PAT header isolation, imported a passing `playtest_report.json`, and confirmed **Game Readiness Score reached `100%`**.
+5. **Capstone CI Workflow (`.github/workflows/capstone.yml`):** Added automated `capstone-e2e` (Chromium Playwright) and `capstone-godot-headless` (Godot `4.3-stable` `--import`, `--check-only`, `run_bot.gd` checking 12/12 component tests + custom ability self-test + 7 animations + SFX/Music progression, 4-platform `export_presets.cfg`, and `butler push --dry-run`) CI jobs.
+
+### Verification Results
+
+- `grep -rn "?key=" src packages --include='*.ts'`: `0` matches.
+- `npm run format:check`, `npm run typecheck`, `npm run lint`, `npm run verify:parity`: all passed (`0` errors, `333` scanned files, `violations: []`).
+- `npm run test:unit`: passed (`120` test files, `424/424` tests).
+- `python3 -m unittest tests/unit/test_nibgrid_bridge.py -v`: passed (`6/6` tests).
+- `npm run test:e2e`: passed (`101/101` Chromium Playwright tests including `tests/e2e/capstone-acceptance-e2e.spec.ts` in `3.8s`, `0` console/CSP/page errors).
+- `VITE_BASE_PATH=/nibgrid/ npm run build` & `npm run build:ext`: passed.
+
 
 
 

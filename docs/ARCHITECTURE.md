@@ -807,6 +807,12 @@ All image-manipulation stages operate on raw `Uint8ClampedArray` buffers in `src
 - **Versioned Style Preset Pack Library & `#share=` Hash Application (`src/share/presetPackLibrary.ts`, `scripts/generate-preset-packs.ts`, `public/packs/starter-catalog.json`, `src/ui/share/PackFeedBrowser.tsx`):** Ships 5 versioned (`1.0.0`) genre/style `.nibgrid-pack.zip` preset bundles (`16-Bit Metroidvania`, `Cozy Pastel Farm`, `1-Bit Dungeon`, `Neon Cyber Shmup`, `HD Storybook Platformer`), each paired with a SHA-256 checksum and deterministic `#share=v1.` Art Bible recipe link so teams can preview or apply presets cleanly via **Pack Feeds**.
 - **Nightly Live Provider Contract Suite & `max-lines <= 1000` Code Health (`scripts/run-live-provider-contracts.ts`, `.github/workflows/nightly-live-contracts.yml`, `eslint.config.js`):** Runs `GeminiProvider` and `ComfyUiProvider` handshake contracts nightly (live when `GEMINI_API_KEY` / `COMFYUI_BASE_URL` secrets are configured, or ephemeral localhost stubs otherwise, verifying header-only `x-goog-api-key`, zero `?key=` URL params, and full `redactSecrets()` sanitization). Enforces `max-lines: 1000` across `src/**/*.{ts,tsx}` by decomposing oversized UI panels, Dexie repositories, Studio tool handlers, and Godot exporters into focused modules.
 
+## 158. End-to-End Capstone Acceptance Harness (Capstone CI Gate)
+
+- **Zero-Cost Full-Journey Playwright Suite (`tests/e2e/capstone-acceptance-e2e.spec.ts`):** Intercepts local Ollama (`127.0.0.1:11434/v1/*`), ComfyUI (`127.0.0.1:8188/*` + `/ws`), Live Godot Link WebSocket (`ws://127.0.0.1:41789`), single-threaded Web Play preview (`127.0.0.1:41799`), and GitHub `workflow_dispatch` to validate the entire pitch-to-ship workflow (`Frog Knight: Flooded Castle`) with `$0.00` ledger cost, `100%` M76 asset coverage, 7-clip ComfyUI ControlNet animation generation, Live Link `< 1s` push, Feel tuning `< 2s` live GDScript update, COEP-free interactive Web preview `< 10s`, Storefront Kit ZIP export, and `100%` Game Readiness Score.
+- **Dedicated Capstone CI Workflow (`.github/workflows/capstone.yml`):** Executes `capstone-e2e` alongside `capstone-godot-headless` (Godot `4.3-stable` `--import`, `--check-only`, `run_bot.gd` custom ability & 12-component verification, 4-platform `export_presets.cfg` assertion, and itch.io `butler push --dry-run`).
+
+
 
 
 
